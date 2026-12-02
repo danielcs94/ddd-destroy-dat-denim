@@ -1,0 +1,214 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>dESTROY DAT DENIM — DDD</title>
+  <meta name="description" content="Destroy Dat Denim (DDD) — denim by Miya Tali. Archive 001: Coastal. Archive 002: Asphalt, Madrid.">
+  <meta name="theme-color" content="#0a0d14">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,300..900&family=IBM+Plex+Mono:wght@400;500&family=Sedgwick+Ave&family=UnifrakturMaguntia&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/style.css">
+  <link rel="preload" as="image" href="assets/img/93.webp">
+</head>
+<body class="is-gated">
+
+  <!-- ============ GATE: rub the raw denim to bleach your way in ============ -->
+  <div id="gate" role="dialog" aria-label="Intro: rub the denim to enter">
+    <div class="gate__under">
+      <p class="gate__under-word">dESTROY<br>DAT<br>DENIM</p>
+    </div>
+    <canvas id="gate-canvas" aria-hidden="true"></canvas>
+    <div class="gate__ui">
+      <p class="gate__hint mono"><span class="blink">●</span> RUB TO DESTROY &nbsp;/&nbsp; FROTA PARA DESTRUIR</p>
+      <p class="gate__meter mono"><span id="gate-pct">00</span>% DESTROYED</p>
+      <button class="gate__skip mono" id="gate-skip" type="button">SKIP →</button>
+    </div>
+  </div>
+
+  <!-- ============ CURSOR ============ -->
+  <div class="cursor" aria-hidden="true"><span class="cursor__label">d'</span></div>
+  <div class="grain" aria-hidden="true"></div>
+
+  <!-- ============ TOP BAR ============ -->
+  <header class="bar">
+    <a href="#top" class="bar__logo" aria-label="Destroy Dat Denim, home">
+      <span class="gothic">d</span><span class="tick">'</span><span class="gothic">d</span><span class="tick">'</span><span class="gothic">d</span><span class="tick">'</span>
+    </a>
+    <nav class="bar__nav mono" aria-label="Main">
+      <a href="#coastal">001_Coastal</a>
+      <a href="#doorway">The_Door</a>
+      <a href="#asphalt">002_Asphalt</a>
+      <a href="#pieces">Pieces</a>
+      <a href="#miya">Miya</a>
+    </nav>
+    <p class="bar__clock mono"><span>MAD</span> <span id="clock">--:--</span></p>
+  </header>
+
+  <main id="top">
+
+    <!-- ============ HERO ============ -->
+    <section class="hero" aria-label="Destroy Dat Denim">
+      <div class="hero__media">
+        <img class="hero__img" src="assets/img/89.webp" alt="Model in a white tank and raw wide jeans standing in breaking waves at dusk">
+        <img class="hero__img hero__img--bleach" src="assets/img/89.webp" alt="" aria-hidden="true">
+        <span class="hero__tag mono">IMG_9953.jpg / At the waterline</span>
+      </div>
+      <h1 class="hero__title" aria-label="Destroy Dat Denim">
+        <span class="hero__line"><span class="hero__d gothic">d</span><span class="distress" data-text="ESTROY">ESTROY</span></span>
+        <span class="hero__line hero__line--indent"><span class="distress" data-text="DAT">DAT</span></span>
+        <span class="hero__line"><span class="distress" data-text="DENIM">DENIM</span><span class="hero__tick">'</span></span>
+      </h1>
+      <div class="hero__meta mono">
+        <p>DDD — denim, worn until it says something.</p>
+        <p>By Miya Tali &nbsp;·&nbsp; Madrid</p>
+        <p class="hero__scroll">SCROLL ↓</p>
+      </div>
+      <p class="hero__tagline tag">Destroy Dat Denim</p>
+    </section>
+
+    <div class="ticker" aria-hidden="true">
+      <div class="ticker__track mono">
+        <span>dESTROY DAT DENIM ✕ ARCHIVE_001 COASTAL ✕ ARCHIVE_002 ASPHALT ✕ MADRID ✕ d' ✕ </span>
+        <span>dESTROY DAT DENIM ✕ ARCHIVE_001 COASTAL ✕ ARCHIVE_002 ASPHALT ✕ MADRID ✕ d' ✕ </span>
+      </div>
+    </div>
+
+    <!-- ============ ARCHIVE 001 — COASTAL (horizontal pinned gallery) ============ -->
+    <section id="coastal" class="coastal" aria-labelledby="coastal-title">
+      <div class="coastal__pin">
+        <div class="coastal__head">
+          <p class="path mono">01_Destroy_Dat_Denim / <b>ARCHIVE_001_Coastal</b> /</p>
+          <h2 id="coastal-title" class="section-title">Coastal<sup class="mono">001</sup></h2>
+          <p class="coastal__intro">Raw denim taken to the tide line. Jacket and jeans soaked, dragged across rock and left to dry in the last light.</p>
+          <p class="coastal__tide mono">TIDE <span id="tide">LOW</span> · <span id="coastal-count">01</span>/<span id="coastal-total">--</span></p>
+        </div>
+        <div class="coastal__track" id="coastal-track"><!-- filled by JS --></div>
+      </div>
+    </section>
+
+    <!-- ============ THE DOOR — scroll-scrubbed stop-motion ============ -->
+    <section id="doorway" class="door" aria-labelledby="door-title">
+      <div class="door__pin">
+        <div class="door__info">
+          <p class="path mono">02_Destroy_Dat_Denim / <b>The_Door</b> /</p>
+          <h2 id="door-title" class="section-title">The Door</h2>
+          <p class="door__text">One orange doorway in Madrid. Three looks. Every frame from the shoot, played back in order — scroll to move.</p>
+          <ol class="door__looks mono" id="door-looks">
+            <li data-look="a">LOOK A — Crop jacket / d' jeans</li>
+            <li data-look="b">LOOK B — Black zip / earth jeans</li>
+            <li data-look="c">LOOK C — Work jacket / balloon trousers</li>
+          </ol>
+          <button class="door__play mono" id="door-play" type="button" aria-pressed="false">▶ PLAY LOOP</button>
+        </div>
+        <figure class="door__stage">
+          <div class="door__frame">
+            <img id="door-img" src="assets/frames/a181.webp" alt="Stop-motion of a model posing inside an orange doorway" width="640" height="960">
+          </div>
+          <figcaption class="door__counter mono">
+            <span>FRAME</span> <b id="door-frame">001</b>/<span id="door-total">072</span>
+            <span class="door__ref" id="door-ref">IMG_6945</span>
+          </figcaption>
+        </figure>
+      </div>
+    </section>
+
+    <!-- ============ ARCHIVE 002 — ASPHALT (draggable flash-photo pile) ============ -->
+    <section id="asphalt" class="asphalt" aria-labelledby="asphalt-title">
+      <div class="asphalt__head">
+        <p class="path mono">03_Destroy_Dat_Denim / <b>ARCHIVE_002_Asphalt</b> /</p>
+        <h2 id="asphalt-title" class="section-title">Asphalt<sup class="mono">002</sup></h2>
+        <p class="asphalt__intro">Madrid, after dark. Flash on, graffiti doors, wet pavement.<span class="only-fine"> The prints are on the table — <b>drag them around</b>, click one to open it.</span></p>
+        <button class="asphalt__shuffle mono only-fine" id="shuffle" type="button">↻ RESHUFFLE</button>
+      </div>
+      <div class="asphalt__table" id="asphalt-table"><!-- filled by JS --></div>
+    </section>
+
+    <!-- ============ PIECES — laid out on the pavement ============ -->
+    <section id="pieces" class="pieces" aria-labelledby="pieces-title">
+      <div class="pieces__head">
+        <p class="path mono">04_Destroy_Dat_Denim / <b>Garment_Details</b> /</p>
+        <h2 id="pieces-title" class="section-title">Pieces</h2>
+        <p class="pieces__intro">Every piece shot flat on the same Madrid pavement. Hover to see it worn, open it for the details.</p>
+      </div>
+      <ul class="pieces__grid" id="pieces-grid"><!-- filled by JS --></ul>
+    </section>
+
+    <!-- ============ MIYA ============ -->
+    <section id="miya" class="miya" aria-labelledby="miya-title">
+      <div class="miya__inner">
+        <p class="path mono">05 / <b>About</b> /</p>
+        <h2 id="miya-title" class="miya__name">Miya<br>Tali</h2>
+        <p class="miya__role mono">Fashion stylist &amp; creator of Destroy Dat Denim</p>
+        <div class="miya__manifesto">
+          <p>Denim is the only fabric that gets better the more you <em>ruin</em> it.</p>
+          <p>DDD starts there: raw jeans soaked in the sea, jackets dragged over rock, bleach marks that look like accidents and aren't. Pieces made to be worn hard and photographed where they live — on the coast, on the street, in doorways after midnight.</p>
+          <p>Nothing here is finished. That's the point.</p>
+        </div>
+        <a class="miya__portfolio mono" href="https://talimiya.github.io/archive-001/" target="_blank" rel="noopener">→ Miya's styling archive</a>
+      </div>
+      <div class="miya__stack" aria-hidden="true">
+        <img src="assets/thumb/277.webp" alt="" loading="lazy">
+        <img src="assets/thumb/98.webp" alt="" loading="lazy">
+        <img src="assets/thumb/345.webp" alt="" loading="lazy">
+      </div>
+    </section>
+
+  </main>
+
+  <!-- ============ FOOTER ============ -->
+  <footer class="foot">
+    <div class="foot__marks" aria-hidden="true">
+      <span class="gothic">d</span><span class="tick">'</span><span class="gothic">d</span><span class="tick">'</span><span class="gothic">d</span><span class="tick">'</span>
+    </div>
+    <div class="foot__cols mono">
+      <div>
+        <p class="foot__label">CONTACT</p>
+        <p><a id="contact-ig" href="#" target="_blank" rel="noopener">Instagram — @destroydatdenim</a></p>
+        <p><a id="contact-mail" href="#">hello@destroydatdenim.com</a></p>
+      </div>
+      <div>
+        <p class="foot__label">ARCHIVE</p>
+        <p><a href="#coastal">001 — Coastal</a></p>
+        <p><a href="#asphalt">002 — Asphalt</a></p>
+      </div>
+      <div>
+        <p class="foot__label">BASED IN</p>
+        <p>Madrid, ES</p>
+        <p>© <span id="year">2026</span> Destroy Dat Denim</p>
+      </div>
+    </div>
+    <p class="foot__tag tag">Destroy Dat Denim</p>
+  </footer>
+
+  <!-- ============ LIGHTBOX ============ -->
+  <div class="lightbox" id="lightbox" role="dialog" aria-modal="true" aria-label="Image viewer" hidden>
+    <button class="lightbox__close mono" type="button" data-close>CLOSE ✕</button>
+    <img class="lightbox__img" id="lightbox-img" alt="">
+    <p class="lightbox__cap mono" id="lightbox-cap"></p>
+  </div>
+
+  <!-- ============ PIECE DRAWER ============ -->
+  <div class="drawer" id="drawer" role="dialog" aria-modal="true" aria-labelledby="drawer-title" hidden>
+    <div class="drawer__scrim" data-close></div>
+    <article class="drawer__panel">
+      <button class="drawer__close mono" type="button" data-close>CLOSE ✕</button>
+      <div class="drawer__gallery" id="drawer-gallery"></div>
+      <div class="drawer__body">
+        <div class="tagcard tagcard--big">
+          <span class="tagcard__hole"></span>
+          <p class="tagcard__code mono" id="drawer-code"></p>
+          <h3 class="tagcard__name" id="drawer-title"></h3>
+          <dl class="tagcard__spec mono" id="drawer-spec"></dl>
+        </div>
+        <p class="drawer__note" id="drawer-note"></p>
+        <a class="drawer__ask mono" id="drawer-ask" href="#">ASK ABOUT THIS PIECE →</a>
+      </div>
+    </article>
+  </div>
+
+  <script src="js/data.js"></script>
+  <script src="js/main.js"></script>
+</body>
+</html>
