@@ -42,7 +42,6 @@ const ASPHALT = [
   { n: 236, cap: "Cap down" },
   { n: 260, cap: "Stairwell" },
   { n: 262, cap: "Rail" },
-  { n: 268, cap: "Corner" },
   { n: 289, cap: "Balloon" },
   { n: 299, cap: "Tag wall" },
   { n: 305, cap: "Back turned" },

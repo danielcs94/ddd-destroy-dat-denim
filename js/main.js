@@ -193,11 +193,11 @@
      --------------------------------------------------------- */
   const lb = $("#lightbox"), lbImg = $("#lightbox-img"), lbCap = $("#lightbox-cap");
   let lastFocus = null;
-  function openLightbox(n, cap) {
+  function openLightbox(n, cap, showCap = true) {
     lastFocus = document.activeElement;
     lbImg.src = big(n);
     lbImg.alt = cap;
-    lbCap.textContent = `${imgName(n)} / ${cap}`;
+    lbCap.textContent = showCap ? `${imgName(n)} / ${cap}` : "";
     lb.hidden = false;
     document.body.classList.add("is-locked");
     $(".lightbox__close", lb).focus();
@@ -300,7 +300,6 @@
   table.innerHTML = ASPHALT.map((s, i) => `
     <figure class="print" data-i="${i}" data-cursor="DRAG">
       <img src="${thumb(s.n)}" alt="${s.cap}" loading="lazy" decoding="async">
-      <figcaption><span>${(IMG[s.n] || "").replace("IMG_", "№ ")}</span><span class="hand">${s.cap}</span></figcaption>
     </figure>`).join("");
   const prints = $$(".print", table);
   prints.forEach(p => {
@@ -351,11 +350,11 @@
     };
     p.addEventListener("pointerup", e => {
       const wasDrag = moved; end(e);
-      if (!wasDrag) { const s = ASPHALT[p.dataset.i]; openLightbox(s.n, s.cap); }
+      if (!wasDrag) { const s = ASPHALT[p.dataset.i]; openLightbox(s.n, s.cap, false); }
     });
     p.addEventListener("pointercancel", end);
     // keyboard / coarse pointers: plain click opens
-    p.addEventListener("click", () => { if (!pileMode.matches) { const s = ASPHALT[p.dataset.i]; openLightbox(s.n, s.cap); } });
+    p.addEventListener("click", () => { if (!pileMode.matches) { const s = ASPHALT[p.dataset.i]; openLightbox(s.n, s.cap, false); } });
   });
   $("#shuffle").addEventListener("click", () => scatter(true));
   pileMode.addEventListener("change", () => scatter(false));
