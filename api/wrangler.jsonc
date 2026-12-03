@@ -1,0 +1,25 @@
+{
+  // DDD shop API — Cloudflare Worker + D1 + Stripe Checkout
+  "name": "ddd-shop-api",
+  "main": "src/index.js",
+  "compatibility_date": "2026-11-01",
+  "d1_databases": [
+    // database_id: paste the id printed by `npx wrangler d1 create ddd-shop`
+    { "binding": "DB", "database_name": "ddd-shop", "database_id": "00000000-0000-0000-0000-000000000000" }
+  ],
+  "vars": {
+    // Where the shop lives (Stripe sends buyers back here). Updated by tools/set-domain.mjs
+    "SITE_URL": "https://danielcs94.github.io/ddd-destroy-dat-denim",
+    // Origins allowed to call the API (comma separated)
+    "ALLOWED_ORIGINS": "https://danielcs94.github.io,http://localhost:5196",
+    "CURRENCY": "eur",
+    // Countries Stripe will accept as shipping address (ISO codes, comma separated)
+    "SHIP_COUNTRIES": "ES,PT,FR,IT,DE,NL,BE,IE,AT,LU",
+    // Flat shipping, in cents. Two rates: Spain and rest of the list
+    "SHIPPING_ES_CENTS": "500",
+    "SHIPPING_EU_CENTS": "1500",
+    "SHIPPING_FREE_FROM_CENTS": "0"
+  }
+  // Secrets (never here): STRIPE_SECRET_KEY, STRIPE_WEBHOOK_SECRET, ADMIN_TOKEN
+  //   npx wrangler secret put STRIPE_SECRET_KEY
+}

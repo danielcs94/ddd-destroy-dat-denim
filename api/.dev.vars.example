@@ -1,0 +1,6 @@
+# Copy to .dev.vars for `npm run dev`. Use Stripe TEST keys (sk_test_..., whsec_ from `stripe listen`)
+STRIPE_SECRET_KEY=sk_test_xxx
+STRIPE_WEBHOOK_SECRET=whsec_xxx
+ADMIN_TOKEN=change-me
+# Optional: send Stripe back to the local site while testing
+SITE_URL=http://localhost:5196

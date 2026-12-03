@@ -1,0 +1,72 @@
+/* =========================================================
+   DDD — shop: bag button, sizes, bag panel. Loaded after style.css.
+   ========================================================= */
+
+/* bag button in the top bar */
+.bar__bag { background: none; border: 0; border-bottom: 1px solid currentColor; color: inherit; font: inherit; letter-spacing: inherit; padding: 4px 0; margin-right: 22px; cursor: pointer; }
+@media (max-width: 860px) { .bar__bag { margin-right: 14px; } }
+
+/* price on piece tags */
+.tagcard__price { margin: 6px 0 0; font-size: 12px; }
+
+/* drawer: buy block */
+.buy { margin: 0 0 24px; }
+.buy__sizes { border: 0; padding: 0; margin: 0 0 16px; display: flex; flex-wrap: wrap; gap: 8px; }
+.buy__sizes legend { padding: 0; margin-bottom: 10px; opacity: .6; width: 100%; }
+.buy__size { position: relative; cursor: pointer; }
+.buy__size input { position: absolute; opacity: 0; pointer-events: none; }
+.buy__size span { display: grid; place-items: center; min-width: 52px; height: 44px; padding: 0 12px; border: 1px solid var(--line); transition: border-color .15s, background .15s, color .15s; }
+.buy__size:hover span { border-color: var(--cream); }
+.buy__size input:checked + span { background: var(--cream); color: var(--raw); border-color: var(--cream); }
+.buy__size input:focus-visible + span { outline: 1px solid var(--rust); outline-offset: 2px; }
+.buy__size.is-out { cursor: not-allowed; }
+.buy__size.is-out span { color: var(--muted); text-decoration: line-through; border-style: dashed; }
+.buy__add { width: 100%; background: var(--rust); color: var(--cream); border: 0; padding: 16px 18px; cursor: pointer; transition: background .15s; }
+.buy__add:hover:not(:disabled) { background: var(--rust-deep); }
+.buy__add:disabled { background: var(--raw-2); color: var(--muted); cursor: not-allowed; }
+.buy__add.is-done { background: var(--cream); color: var(--raw); }
+.buy__msg { min-height: 1.6em; margin: 10px 0 0; color: var(--muted); }
+.buy__view { background: none; border: 0; padding: 0; color: var(--cream); border-bottom: 1px solid currentColor; cursor: pointer; font: inherit; }
+#drawer-ask[hidden] { display: none; }
+
+/* bag panel */
+.bag { position: fixed; inset: 0; z-index: 120; }
+.bag[hidden] { display: none; }
+.bag__scrim { position: absolute; inset: 0; background: rgba(10, 13, 20, .7); animation: fade .25s; }
+.bag__panel {
+  position: absolute; top: 0; right: 0; bottom: 0; width: min(440px, 100%);
+  display: grid; grid-template-rows: auto 1fr auto;
+  background: var(--raw-2); color: var(--cream); border-left: 1px solid var(--line);
+  animation: bag-in .28s cubic-bezier(.2, .7, .2, 1);
+}
+@keyframes bag-in { from { transform: translateX(24px); opacity: 0; } }
+.bag__head { display: flex; justify-content: space-between; align-items: center; padding: 18px 22px; border-bottom: 1px solid var(--line); }
+.bag__head h2 { margin: 0; font: inherit; }
+.bag__head button { background: none; border: 0; color: inherit; font: inherit; cursor: pointer; padding: 6px 0; }
+.bag__lines { list-style: none; margin: 0; padding: 0 22px; overflow-y: auto; }
+.bag__line { display: grid; grid-template-columns: 72px 1fr auto; gap: 14px; padding: 18px 0; border-bottom: 1px solid var(--line); }
+.bag__line.is-out { opacity: .6; }
+.bag__img { aspect-ratio: 3 / 4; background: var(--raw); overflow: hidden; }
+.bag__img img { width: 100%; height: 100%; object-fit: cover; }
+.bag__name { margin: 0 0 4px; font-weight: 800; font-variation-settings: "wdth" 75; text-transform: uppercase; font-size: 16px; line-height: 1.05; }
+.bag__info .mono { margin: 0; opacity: .7; }
+.bag__qty { display: inline-flex; align-items: center; gap: 12px; margin-top: 10px; border: 1px solid var(--line); }
+.bag__qty button { background: none; border: 0; color: inherit; width: 30px; height: 30px; cursor: pointer; font: inherit; }
+.bag__qty button:hover { background: var(--raw); }
+.bag__price { margin: 0; }
+.bag__empty { padding: 28px 0; color: var(--muted); }
+.bag__foot { padding: 18px 22px 22px; border-top: 1px solid var(--line); display: grid; gap: 12px; }
+.bag__zone { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+.bag__zone select { background: var(--raw); color: var(--cream); border: 1px solid var(--line); padding: 8px 10px; font: inherit; }
+.bag__sum { margin: 0; display: grid; grid-template-columns: 1fr auto; gap: 6px 12px; }
+.bag__sum dt { opacity: .6; }
+.bag__sum dd { margin: 0; text-align: right; }
+.bag__sum dt:nth-last-of-type(1), .bag__sum dd:last-child { opacity: 1; font-weight: 500; padding-top: 6px; border-top: 1px solid var(--line); }
+.bag__msg { margin: 0; min-height: 1.4em; color: var(--rust); }
+.bag__msg:empty { min-height: 0; }
+.bag__checkout { background: var(--cream); color: var(--raw); border: 0; padding: 16px; font: inherit; letter-spacing: .06em; cursor: pointer; transition: background .15s; }
+.bag__checkout:hover:not(:disabled) { background: var(--bleach); }
+.bag__checkout:disabled { background: var(--raw); color: var(--muted); cursor: not-allowed; }
+.bag__note { margin: 0; color: var(--muted); font-size: 10px; text-align: center; }
+
+@media (prefers-reduced-motion: reduce) { .bag__panel, .bag__scrim { animation: none; } }

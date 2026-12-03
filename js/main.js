@@ -98,8 +98,10 @@
     if (pct >= 100) openGate();
   }
 
-  // the gate shows on every visit
-  {
+  // the gate shows on every visit — except when coming back from the Stripe checkout
+  if (new URLSearchParams(location.search).get("from") === "checkout") {
+    openGate(true);
+  } else {
     paintDenim();
     denim.onload = paintDenim;
     addEventListener("resize", () => { if (!opened) paintDenim(); });
@@ -388,6 +390,7 @@
     $("#drawer-gallery").scrollTop = 0;
     document.body.classList.add("is-locked");
     $(".drawer__close", drawer).focus();
+    document.dispatchEvent(new CustomEvent("ddd:open-piece", { detail: p })); // js/shop.js adds sizes + bag
   }
   function closeDrawer() {
     drawer.hidden = true;

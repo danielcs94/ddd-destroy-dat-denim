@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <title>Order — DDD</title>
+  <meta name="theme-color" content="#0a0d14">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,300..900&family=IBM+Plex+Mono:wght@400;500&family=UnifrakturMaguntia&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/style.css">
+  <style>
+    .done { min-height: 100svh; display: grid; align-content: center; gap: 22px; padding: 80px var(--gutter); max-width: 720px; }
+    .done__mark { font-size: clamp(90px, 18vw, 180px); line-height: .8; color: var(--bleach); }
+    .done h1 { margin: 0; font-weight: 900; font-variation-settings: "wdth" 62; text-transform: uppercase; font-size: clamp(44px, 9vw, 96px); line-height: .85; }
+    .done p { margin: 0; }
+    .done ul { list-style: none; margin: 0; padding: 14px 0; border-block: 1px solid var(--line); display: grid; gap: 6px; }
+    .done a { color: var(--cream); }
+    .done .muted { color: var(--muted); }
+  </style>
+</head>
+<body>
+  <main class="done">
+    <p class="done__mark gothic" aria-hidden="true">d'</p>
+    <h1 id="title">Thank you</h1>
+    <p class="mono" id="ref"></p>
+    <ul class="mono" id="items" hidden></ul>
+    <p id="text">Your order is confirmed. A receipt is on its way to your email.</p>
+    <p class="mono"><a href="./">← BACK TO DDD</a></p>
+  </main>
+
+  <script src="js/shop-config.js"></script>
+  <script>
+    (async () => {
+      // payment done → empty the bag
+      try { localStorage.removeItem("ddd-bag"); } catch {}
+      const sid = new URLSearchParams(location.search).get("session_id");
+      if (!sid || !SHOP.api) return;
+      const $ = id => document.getElementById(id);
+      // the Stripe webhook can arrive a few seconds after the redirect
+      for (let i = 0; i < 6; i++) {
+        try {
+          const r = await fetch(`${SHOP.api}/api/order?session_id=${encodeURIComponent(sid)}`);
+          if (!r.ok) break;
+          const o = await r.json();
+          $("ref").textContent = `ORDER ${o.ref}`;
+          $("items").hidden = false;
+          $("items").innerHTML = o.items.map(it => `<li>${it.qty} × ${it.name.replace(/[<>&]/g, "")} — ${it.size.replace(/[<>&]/g, "")}</li>`).join("");
+          if (o.status === "paid") return;
+          $("text").textContent = "We're confirming your payment. You'll get an email as soon as it's done.";
+        } catch { break; }
+        await new Promise(res => setTimeout(res, 2500));
+      }
+    })();
+  </script>
+</body>
+</html>

@@ -53,12 +53,13 @@ const ASPHALT = [
 // Pieces. flat = flat-lay photo, worn = photos on body (first one shows on hover).
 // TODO: check names / descriptions with Miya — written from the photos.
 const PIECES = [
-  { code: "P01", name: "Raw Trucker Jacket",       series: "001_Coastal", flat: 92,  worn: [17, 7, 95, 93, 94],
-    spec: { Fabric: "Raw indigo denim", Detail: "Metal shank buttons", Shot: "Wet, on rock" },
-    note: "Taken into the sea and dried on the rocks. The water marks stay." },
-  { code: "P02", name: "Wide Jeans — Exposed Fly", series: "001_Coastal", flat: 64,  worn: [2, 61, 15, 89, 82],
-    spec: { Fabric: "Raw indigo denim", Detail: "Long exposed button fly", Fit: "Wide, full length" },
-    note: "A button fly that runs almost to the knee. Built to be soaked." },
+  // P01 + P02 are DROP 01 and on sale (price, sizes and stock live in the shop database, api/seed.sql)
+  { code: "P01", name: "The Muji Set Jacket",      series: "Drop 01",     flat: 92,  worn: [17, 7, 95, 93, 94],
+    spec: { Fabric: "Japanese selvedge denim", Detail: "Silver-tone hardware", Fit: "Oversized trucker" },
+    note: "Selvedge denim. Oversized. Part of the Muji Set. Works alone. Works together." },
+  { code: "P02", name: "The Muji Set Pants",       series: "Drop 01",     flat: 64,  worn: [2, 61, 15, 89, 82],
+    spec: { Fabric: "100% Japanese selvedge denim", Fit: "Straight, raw" },
+    note: "Straight. Raw. Simple. The kind of jean you keep for years. Part of the Muji Set. Works alone. Works together." },
   { code: "P03", name: "d' Baggy Jeans",           series: "002_Asphalt", flat: 216, worn: [155, 140, 147, 153, 211, 213, 181],
     spec: { Fabric: "Indigo denim", Detail: "Bleached d' mark on the thigh", Fit: "Baggy, cuffed" },
     note: "The d' mark, bleached onto the thigh." },

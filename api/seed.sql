@@ -1,0 +1,16 @@
+-- DROP 01. ⚠️ PRICES AND STOCK ARE PLACEHOLDERS — Miya must confirm them before going live.
+-- Re-running this file resets products and stock (orders are kept).
+DELETE FROM variants;
+DELETE FROM products;
+
+INSERT INTO products (code, name, price_cents, active, sort) VALUES
+  ('P01', 'The Muji Set Jacket',          22000, 1, 1),
+  ('P02', 'The Muji Set Pants',           18000, 1, 2),
+  ('P11', 'The Muji Set Vest',            15000, 0, 3),  -- off until there are photos
+  ('P12', 'Your Grandma''s Tablecloth Jean', 19000, 0, 4); -- off until there are photos
+
+INSERT INTO variants (sku, product_code, size, stock, sort) VALUES
+  ('P01-S',  'P01', 'S',  1, 1), ('P01-M',  'P01', 'M',  2, 2), ('P01-L',  'P01', 'L',  1, 3),
+  ('P02-28', 'P02', '28', 1, 1), ('P02-30', 'P02', '30', 2, 2), ('P02-32', 'P02', '32', 2, 3), ('P02-34', 'P02', '34', 0, 4),
+  ('P11-S',  'P11', 'S',  1, 1), ('P11-M',  'P11', 'M',  1, 2), ('P11-L',  'P11', 'L',  1, 3),
+  ('P12-28', 'P12', '28', 1, 1), ('P12-30', 'P12', '30', 1, 2), ('P12-32', 'P12', '32', 1, 3);
