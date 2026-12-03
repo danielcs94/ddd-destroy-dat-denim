@@ -27,8 +27,12 @@
   const pctEl = $("#gate-pct");
   const hint = $(".gate__hint");
   // sharp intro photo: 2800px for large/retina screens, 1400px for phones (assets/gate/)
+  const under = $(".gate__under");
   const denim = new Image();
-  const needPx = Math.max(innerWidth, innerHeight * 2 / 3) * Math.min(window.devicePixelRatio || 1, 2);
+  // wide screens: the whole (portrait) photo fits the height, centred on dark — no upscaling, so it stays sharp.
+  // tall screens (phones): it fills the screen.
+  const fitWhole = (w, h) => w / h > 0.8;
+  const needPx = (fitWhole(innerWidth, innerHeight) ? innerHeight * 2 / 3 : Math.max(innerWidth, innerHeight * 2 / 3)) * Math.min(window.devicePixelRatio || 1, 2);
   denim.src = `assets/gate/denim-${needPx > 1400 ? 2800 : 1400}.webp`;
 
   const CELL = 40;
@@ -52,10 +56,14 @@
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.globalCompositeOperation = "source-over";
     if (denim.complete && denim.naturalWidth) {
-      const s = Math.max(w / denim.naturalWidth, h / denim.naturalHeight); // just "cover", no extra zoom
+      const nw = denim.naturalWidth, nh = denim.naturalHeight;
+      const s = fitWhole(w, h) ? Math.min(w / nw, h / nh) : Math.max(w / nw, h / nh);
+      const iw = nw * s, ih = nh * s, x = (w - iw) / 2, y = (h - ih) / 2;
+      ctx.fillStyle = "#0a0d14"; ctx.fillRect(0, 0, w, h);
       ctx.imageSmoothingQuality = "high";
-      const iw = denim.naturalWidth * s, ih = denim.naturalHeight * s;
-      ctx.drawImage(denim, (w - iw) / 2, (h - ih) / 2, iw, ih);
+      ctx.drawImage(denim, x, y, iw, ih);
+      // the bleached layer underneath gets exactly the same frame
+      Object.assign(under.style, { backgroundImage: `url("${denim.src}")`, backgroundSize: `${iw}px ${ih}px`, backgroundPosition: `${x}px ${y}px`, backgroundRepeat: "no-repeat" });
     } else {
       ctx.fillStyle = "#101a2e"; ctx.fillRect(0, 0, w, h);
     }
