@@ -26,8 +26,10 @@
   const ctx = canvas.getContext("2d");
   const pctEl = $("#gate-pct");
   const hint = $(".gate__hint");
+  // sharp intro photo: 2800px for large/retina screens, 1400px for phones (assets/gate/)
   const denim = new Image();
-  denim.src = big(93);
+  const needPx = Math.max(innerWidth, innerHeight * 2 / 3) * Math.min(window.devicePixelRatio || 1, 2);
+  denim.src = `assets/gate/denim-${needPx > 1400 ? 2800 : 1400}.webp`;
 
   const CELL = 40;
   let cells = new Set(), totalCells = 1, dpr = 1, last = null, opened = false, rubbing = false;
@@ -50,7 +52,8 @@
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.globalCompositeOperation = "source-over";
     if (denim.complete && denim.naturalWidth) {
-      const s = Math.max(w / denim.naturalWidth, h / denim.naturalHeight) * 1.15;
+      const s = Math.max(w / denim.naturalWidth, h / denim.naturalHeight); // just "cover", no extra zoom
+      ctx.imageSmoothingQuality = "high";
       const iw = denim.naturalWidth * s, ih = denim.naturalHeight * s;
       ctx.drawImage(denim, (w - iw) / 2, (h - ih) / 2, iw, ih);
     } else {

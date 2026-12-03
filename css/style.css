@@ -84,7 +84,8 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
 #gate.is-open { opacity: 0; transform: scale(1.08); visibility: hidden; pointer-events: none; }
 .gate__under {
   position: absolute; inset: 0;
-  background: url("../assets/img/93.webp") center / cover;
+  background: url("../assets/gate/denim-1400.webp") center / cover;
+  background-image: image-set(url("../assets/gate/denim-1400.webp") 1x, url("../assets/gate/denim-2800.webp") 2x);
   filter: grayscale(.5) brightness(2.6) contrast(.62) saturate(.6);
   display: grid; place-items: center;
 }
