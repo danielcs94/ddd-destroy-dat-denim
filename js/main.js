@@ -29,10 +29,9 @@
   // sharp intro photo: 2800px for large/retina screens, 1400px for phones (assets/gate/)
   const under = $(".gate__under");
   const denim = new Image();
-  // wide screens: the whole (portrait) photo fits the height, centred on dark — no upscaling, so it stays sharp.
-  // tall screens (phones): it fills the screen.
-  const fitWhole = (w, h) => w / h > 0.8;
-  const needPx = (fitWhole(innerWidth, innerHeight) ? innerHeight * 2 / 3 : Math.max(innerWidth, innerHeight * 2 / 3)) * Math.min(window.devicePixelRatio || 1, 2);
+  // the jacket fills the whole screen ("cover"); set to true to show the whole photo centred on dark instead
+  const fitWhole = () => false;
+  const needPx = Math.max(innerWidth, innerHeight * 2 / 3) * Math.min(window.devicePixelRatio || 1, 2);
   denim.src = `assets/gate/denim-${needPx > 1400 ? 2800 : 1400}.webp`;
 
   const CELL = 40;
