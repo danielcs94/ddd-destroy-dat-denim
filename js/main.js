@@ -39,7 +39,6 @@
     gate.classList.add("is-open");
     document.body.classList.remove("is-gated");
     $(".cursor").classList.remove("is-gate");
-    store.set("ddd-gate", "1");
     setTimeout(() => gate.remove(), instant ? 0 : 1200);
   }
 
@@ -99,9 +98,8 @@
     if (pct >= 100) openGate();
   }
 
-  if (store.get("ddd-gate")) {
-    openGate(true);
-  } else {
+  // the gate shows on every visit
+  {
     paintDenim();
     denim.onload = paintDenim;
     addEventListener("resize", () => { if (!opened) paintDenim(); });
