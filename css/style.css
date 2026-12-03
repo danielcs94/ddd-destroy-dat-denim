@@ -324,15 +324,27 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
 /* =========================================================
    PIECES — flat lays + garment tags
    ========================================================= */
-.pieces { background: #2a2c31; padding: calc(var(--bar-h) + 40px) var(--gutter) 100px; position: relative; }
-.pieces::before { /* pavement */
-  content: ""; position: absolute; inset: 0; pointer-events: none; opacity: .5;
+/* light-wash denim: twill diagonals + slub fibres + faded wash + stitched seams */
+.pieces { background: #8ea8cd; color: var(--raw); padding: calc(var(--bar-h) + 40px) var(--gutter) 100px; position: relative; overflow: hidden; }
+.pieces::before {
+  content: ""; position: absolute; inset: 0; pointer-events: none;
   background:
-    repeating-linear-gradient(45deg, transparent 0 78px, rgba(0,0,0,.35) 78px 81px),
-    repeating-linear-gradient(-45deg, transparent 0 78px, rgba(0,0,0,.35) 78px 81px);
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='240' height='240'%3E%3Cfilter id='f'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9 .012' numOctaves='2' seed='7'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 .55 -.2'/%3E%3C/filter%3E%3Crect width='240' height='240' filter='url(%23f)'/%3E%3C/svg%3E"),
+    repeating-linear-gradient(118deg, rgba(255,255,255,.16) 0 1px, transparent 1px 3px),
+    repeating-linear-gradient(118deg, transparent 0 2px, rgba(18,34,74,.16) 2px 3px, transparent 3px 5px),
+    radial-gradient(ellipse 60% 45% at 28% 22%, rgba(238,244,252,.55), transparent 70%),
+    radial-gradient(ellipse 50% 40% at 78% 70%, rgba(230,238,250,.35), transparent 70%),
+    linear-gradient(180deg, rgba(29,46,82,.10), transparent 30%, transparent 70%, rgba(29,46,82,.22));
 }
+.pieces::after { /* top + bottom seams, orange stitching */
+  content: ""; position: absolute; left: 0; right: 0; top: 14px; bottom: 14px; pointer-events: none;
+  border-top: 2px dashed rgba(197, 106, 43, .85); border-bottom: 2px dashed rgba(197, 106, 43, .85);
+  box-shadow: 0 -8px 0 -6px rgba(10,20,40,.18), 0 8px 0 -6px rgba(10,20,40,.18);
+}
+.pieces .path, .pieces .path b, .pieces .section-title { color: var(--raw); }
+.pieces .pieces__intro { color: rgba(10, 13, 20, .72); }
 .pieces__head { position: relative; margin-bottom: 40px; }
-.pieces__intro { max-width: 46ch; color: var(--muted); }
+.pieces__intro { max-width: 46ch; }
 .pieces__grid { position: relative; list-style: none; padding: 0; margin: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 280px), 1fr)); gap: 46px 28px; }
 .piece { position: relative; }
 .piece__btn { display: block; width: 100%; text-align: left; padding: 0; }
@@ -347,7 +359,7 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
   position: relative; background: var(--cream); color: var(--raw); padding: 14px 14px 12px 34px;
   clip-path: polygon(14px 0, 100% 0, 100% 100%, 14px 100%, 0 50%);
 }
-.piece .tagcard { width: 82%; margin: -34px 0 0 auto; transform: rotate(-2.5deg); transition: transform .3s cubic-bezier(.3, .7, .3, 1.4); box-shadow: 0 8px 20px rgba(0,0,0,.4); }
+.piece .tagcard { width: 82%; margin: -34px 0 0 auto; transform: rotate(-2.5deg); transition: transform .3s cubic-bezier(.3, .7, .3, 1.4); box-shadow: 0 8px 18px rgba(16,30,60,.35); }
 .piece:nth-child(even) .tagcard { transform: rotate(2deg); }
 .piece__btn:hover .tagcard { transform: rotate(0) translateY(-4px); }
 .tagcard__hole { position: absolute; left: 14px; top: 50%; width: 10px; height: 10px; margin-top: -5px; border-radius: 50%; background: #2a2c31; box-shadow: inset 0 0 0 2px rgba(0,0,0,.25); }
