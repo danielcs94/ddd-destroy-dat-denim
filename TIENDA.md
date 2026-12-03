@@ -43,6 +43,7 @@ web (GitHub Pages) ── /api/products ──▶ Worker ──▶ D1 (productos
 | `gracias.html`, `legal.html`, `404.html` | Páginas sueltas |
 | `tools/set-domain.mjs` | Cambia todo al dominio de un golpe |
 | `tools/check-launch.mjs` | Revisión antes de lanzar: dice qué falta |
+| `tools/bump-version.mjs` | Ejecutar antes de cada commit: obliga a los navegadores a cargar el CSS/JS nuevo |
 
 ---
 
