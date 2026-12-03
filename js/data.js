@@ -83,9 +83,6 @@ const PIECES = [
   { code: "P09", name: "Balloon Trousers",         series: "002_Asphalt", flat: 284, worn: [282, 345, 303, 308, 332],
     spec: { Fabric: "Cream cotton", Detail: "Gathered at the ankle", Fit: "Balloon" },
     note: "Enough fabric to move like a skirt when you kick." },
-  { code: "P10", name: "Cropped Work Jacket",      series: "002_Asphalt", flat: 293, worn: [295, 302, 279, 310],
-    spec: { Fabric: "Dark brown", Detail: "Patch pockets", Fit: "Cropped, oversized" },
-    note: "Dark, heavy, cropped high over the balloon trousers." },
 ];
 
 // Size guides, garment measured flat, in cm. Pieces point here with `guide: "jacket" | "jean"`.
