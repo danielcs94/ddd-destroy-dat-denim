@@ -7,6 +7,9 @@
     // database_id: paste the id printed by `npx wrangler d1 create ddd-shop`
     { "binding": "DB", "database_name": "ddd-shop", "database_id": "00000000-0000-0000-0000-000000000000" }
   ],
+  // Every 15 min: releases stock of abandoned checkouts if a Stripe webhook was missed
+  "triggers": { "crons": ["*/15 * * * *"] },
+  "observability": { "enabled": true },
   "vars": {
     // Where the shop lives (Stripe sends buyers back here). Updated by tools/set-domain.mjs
     "SITE_URL": "https://danielcs94.github.io/ddd-destroy-dat-denim",
@@ -18,8 +21,13 @@
     // Flat shipping, in cents. Two rates: Spain and rest of the list
     "SHIPPING_ES_CENTS": "500",
     "SHIPPING_EU_CENTS": "1500",
-    "SHIPPING_FREE_FROM_CENTS": "0"
+    "SHIPPING_FREE_FROM_CENTS": "0",
+    // Emails (optional, via Resend — needs the domain). Leave empty to rely on Stripe's own emails
+    "MAIL_FROM": "",            // e.g. "DDD <orders@destroydatdenim.com>"
+    "SHOP_EMAIL": "",           // Miya's inbox: gets a copy of every order, and is the reply-to
+    // "1" = Stripe also issues a PDF invoice per order (Stripe charges a small fee per invoice)
+    "STRIPE_INVOICES": "0"
   }
-  // Secrets (never here): STRIPE_SECRET_KEY, STRIPE_WEBHOOK_SECRET, ADMIN_TOKEN
+  // Secrets (never here): STRIPE_SECRET_KEY, STRIPE_WEBHOOK_SECRET, ADMIN_TOKEN (16+ chars), RESEND_API_KEY (optional)
   //   npx wrangler secret put STRIPE_SECRET_KEY
 }

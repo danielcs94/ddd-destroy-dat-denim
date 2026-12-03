@@ -189,6 +189,7 @@
   function fillDrawer(piece) {
     current = piece;
     $(".buy", drawer)?.remove();
+    $(".info", drawer)?.remove();
     const ask = $("#drawer-ask");
     const p = byCode.get(piece.code);
     if (!p) { ask.hidden = false; return; }
@@ -215,6 +216,7 @@
       <button class="buy__add mono" type="submit" ${anyIn ? "" : "disabled"}>${anyIn ? "ADD TO BAG" : "SOLD OUT"}</button>
       <p class="buy__msg mono" role="status"></p>`;
     $("#drawer-note").after(buy);
+    buy.after(infoBlock(piece));
 
     // single available size → preselect it
     const open = p.variants.filter(v => v.available);
@@ -234,6 +236,39 @@
     });
     buy.addEventListener("change", () => { $(".buy__msg", buy).textContent = ""; });
   }
+  /* size guide + shipping & returns, under the add button */
+  function infoBlock(piece) {
+    const wrap = document.createElement("div");
+    wrap.className = "info";
+    const g = typeof SIZE_GUIDES !== "undefined" && piece.guide ? SIZE_GUIDES[piece.guide] : null;
+    const rows = g ? Object.entries(g.rows) : [];
+    const guide = !g ? "" : `
+      <details class="info__item">
+        <summary class="mono">Size guide</summary>
+        ${rows.length ? `<div class="info__scroll"><table class="info__table mono">
+            <thead><tr><th>Size</th>${g.cols.map(c => `<th>${esc(c)}</th>`).join("")}</tr></thead>
+            <tbody>${rows.map(([size, vals]) => `<tr><th>${esc(size)}</th>${vals.map(v => `<td>${esc(v)}</td>`).join("")}</tr>`).join("")}</tbody>
+          </table></div><p class="info__small">Garment measured flat, in cm.</p>`
+          : `<p>Measurements on request — <a href="${esc(contactLink(piece))}">ask us</a> and we'll measure it for you.</p>`}
+        ${g.note ? `<p class="info__small">${esc(g.note)}</p>` : ""}
+      </details>`;
+    const z = cat.shipping.zones;
+    const free = cat.shipping.freeFrom > 0 ? ` Free from ${fmt(cat.shipping.freeFrom)}.` : "";
+    wrap.innerHTML = guide + `
+      <details class="info__item">
+        <summary class="mono">Shipping &amp; returns</summary>
+        <p>Spain ${fmt(z.ES.cents)} · EU ${fmt(z.EU.cents)}.${free} Ships in ${esc(SHOP.dispatch || "a few days")}.</p>
+        <p>${SHOP.returnsDays || 14}-day returns. <a href="legal.html#envios">Full policy</a></p>
+      </details>`;
+    return wrap;
+  }
+  function contactLink(piece) {
+    const C = typeof CONFIG !== "undefined" ? CONFIG : {};
+    if (C.email) return `mailto:${C.email}?subject=${encodeURIComponent(`Size — ${piece.name}`)}`;
+    if (C.instagramHandle) return `https://instagram.com/${C.instagramHandle}`;
+    return "legal.html#aviso";
+  }
+
   document.addEventListener("ddd:open-piece", e => { if (cat) fillDrawer(e.detail); else current = e.detail; });
 
   /* ---------- prices on the piece tags ---------- */
@@ -250,11 +285,41 @@
     });
   }
 
+  /* ---------- Google: product data (price, availability) ---------- */
+  function structuredData() {
+    const items = (typeof PIECES !== "undefined" ? PIECES : []).filter(pc => byCode.has(pc.code)).map(pc => {
+      const p = byCode.get(pc.code);
+      return {
+        "@context": "https://schema.org",
+        "@type": "Product",
+        name: p.name,
+        description: pc.note,
+        sku: p.code,
+        brand: { "@type": "Brand", name: "Destroy Dat Denim" },
+        image: [pc.flat, ...pc.worn].slice(0, 4).map(n => new URL(`assets/img/${n}.webp`, location.href).href),
+        url: new URL(`#${p.code.toLowerCase()}`, location.href.split("#")[0]).href,
+        offers: {
+          "@type": "Offer",
+          priceCurrency: cat.currency.toUpperCase(),
+          price: (p.price / 100).toFixed(2),
+          availability: p.variants.some(v => v.available) ? "https://schema.org/InStock" : "https://schema.org/SoldOut",
+          itemCondition: "https://schema.org/NewCondition",
+        },
+      };
+    });
+    if (!items.length) return;
+    const el = document.createElement("script");
+    el.type = "application/ld+json";
+    el.textContent = JSON.stringify(items);
+    document.head.appendChild(el);
+  }
+
   /* ---------- start ---------- */
   load().then(() => {
     document.body.classList.add("has-shop");
     $(".bar__clock", bar).prepend(bagBtn);
     priceTags();
+    structuredData();
     paint();
     refreshDrawer();
     // back from a cancelled Stripe checkout → reopen the bag

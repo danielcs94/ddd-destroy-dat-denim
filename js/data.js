@@ -55,9 +55,11 @@ const ASPHALT = [
 const PIECES = [
   // P01 + P02 are DROP 01 and on sale (price, sizes and stock live in the shop database, api/seed.sql)
   { code: "P01", name: "The Muji Set Jacket",      series: "Drop 01",     flat: 92,  worn: [17, 7, 95, 93, 94],
+    guide: "jacket",
     spec: { Fabric: "Japanese selvedge denim", Detail: "Silver-tone hardware", Fit: "Oversized trucker" },
     note: "Selvedge denim. Oversized. Part of the Muji Set. Works alone. Works together." },
   { code: "P02", name: "The Muji Set Pants",       series: "Drop 01",     flat: 64,  worn: [2, 61, 15, 89, 82],
+    guide: "jean",
     spec: { Fabric: "100% Japanese selvedge denim", Fit: "Straight, raw" },
     note: "Straight. Raw. Simple. The kind of jean you keep for years. Part of the Muji Set. Works alone. Works together." },
   { code: "P03", name: "d' Baggy Jeans",           series: "002_Asphalt", flat: 216, worn: [155, 140, 147, 153, 211, 213, 181],
@@ -85,6 +87,25 @@ const PIECES = [
     spec: { Fabric: "Dark brown", Detail: "Patch pockets", Fit: "Cropped, oversized" },
     note: "Dark, heavy, cropped high over the balloon trousers." },
 ];
+
+// Size guides, garment measured flat, in cm. Pieces point here with `guide: "jacket" | "jean"`.
+// TODO Miya: fill in the real measurements. While `rows` is empty the shop shows "measurements on request".
+const SIZE_GUIDES = {
+  jacket: {
+    cols: ["Chest", "Length", "Shoulder", "Sleeve"],
+    rows: {
+      // S: [60, 66, 52, 60],
+    },
+    note: "Oversized fit. Take your usual size for a loose look, one down for a closer fit.",
+  },
+  jean: {
+    cols: ["Waist", "Hip", "Rise", "Inseam", "Leg opening"],
+    rows: {
+      // 30: [40, 52, 30, 82, 22],
+    },
+    note: "Raw selvedge: expect around 1 cm of stretch in the waist with wear.",
+  },
+};
 
 // Stop-motion sequences in assets/frames (prefix + photo number)
 const DOOR = {

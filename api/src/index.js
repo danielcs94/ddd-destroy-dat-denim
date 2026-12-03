@@ -1,17 +1,25 @@
 /* =========================================================
    DDD shop API — Cloudflare Worker + D1 + Stripe Checkout
    ---------------------------------------------------------
-   GET  /api/products            catalogue + which sizes are available
-   POST /api/checkout            { items:[{sku,qty}], zone:"ES"|"EU" } → { url }
-   POST /api/webhook             Stripe events (signature checked)
-   GET  /api/order?session_id=   status for the thank-you page
-   GET  /api/admin/orders        (Bearer ADMIN_TOKEN) latest orders
-   POST /api/admin/stock         (Bearer ADMIN_TOKEN) { sku, stock }
+   Public
+     GET  /api/products              catalogue + which sizes are available
+     POST /api/checkout              { items:[{sku,qty}], zone:"ES"|"EU" } → { url }
+     POST /api/webhook               Stripe events (signature checked)
+     GET  /api/order?session_id=     status for the thank-you page
+   Admin (Authorization: Bearer ADMIN_TOKEN) — used by admin.html
+     GET  /api/admin/orders?status=paid|pending|all
+     POST /api/admin/ship            { id, carrier, tracking }  → marks shipped, emails buyer
+     GET  /api/admin/catalog         all products + sizes + real stock
+     POST /api/admin/stock           { sku, stock }
+     POST /api/admin/product         { code, price_cents?, active?, name? }
+     POST /api/admin/variant         { code, size, stock }      → adds a size
+   Cron (every 15 min): reconciles checkouts whose webhook never arrived.
    Prices always come from D1, never from the browser.
    ========================================================= */
 
 const MAX_QTY = 5;               // per line
 const HOLD_MINUTES = 30;         // Stripe's minimum session lifetime; stock is held meanwhile
+const MAX_OPEN_PER_IP = 3;       // open checkouts per visitor, so nobody can hold the whole drop
 
 export default {
   async fetch(req, env) {
@@ -23,22 +31,37 @@ export default {
       let res;
       const route = `${req.method} ${url.pathname.replace(/\/+$/, "")}`;
       switch (route) {
-        case "GET /api/products":      res = await products(env); break;
-        case "POST /api/checkout":     res = await checkout(req, env); break;
-        case "POST /api/webhook":      return await webhook(req, env); // server to server, no CORS
-        case "GET /api/order":         res = await order(url, env); break;
-        case "GET /api/admin/orders":  res = await adminOrders(req, env); break;
-        case "POST /api/admin/stock":  res = await adminStock(req, env); break;
-        case "GET /api/health":        res = json({ ok: true }); break;
-        default:                       res = json({ error: "not_found" }, 404);
+        case "GET /api/products":        res = await products(env); break;
+        case "POST /api/checkout":       res = await checkout(req, env); break;
+        case "POST /api/webhook":        return await webhook(req, env); // server to server, no CORS
+        case "GET /api/order":           res = await order(url, env); break;
+        case "GET /api/admin/orders":    res = await admin(req, env, () => adminOrders(url, env)); break;
+        case "POST /api/admin/ship":     res = await admin(req, env, () => adminShip(req, env)); break;
+        case "GET /api/admin/catalog":   res = await admin(req, env, () => adminCatalog(env)); break;
+        case "POST /api/admin/stock":    res = await admin(req, env, () => adminStock(req, env)); break;
+        case "POST /api/admin/product":  res = await admin(req, env, () => adminProduct(req, env)); break;
+        case "POST /api/admin/variant":  res = await admin(req, env, () => adminVariant(req, env)); break;
+        case "GET /api/health":          res = json({
+          ok: true,
+          stripe: env.STRIPE_SECRET_KEY ? (env.STRIPE_SECRET_KEY.startsWith("sk_live_") ? "live" : "test") : false,
+          webhook: !!env.STRIPE_WEBHOOK_SECRET,
+          admin: !!env.ADMIN_TOKEN && env.ADMIN_TOKEN.length >= 16,
+          email: !!(env.RESEND_API_KEY && env.MAIL_FROM),
+          site: env.SITE_URL,
+        }); break;
+        default:                         res = json({ error: "not_found" }, 404);
       }
       for (const [k, v] of Object.entries(cors)) res.headers.set(k, v);
       return res;
     } catch (err) {
-      console.error(err);
+      if (!err.status || err.status >= 500) console.error(err);
       const status = err.status || 500;
       return json({ error: err.code || "server_error", message: status < 500 ? err.message : undefined }, status, cors);
     }
+  },
+
+  async scheduled(_event, env, ctx) {
+    ctx.waitUntil(reconcile(env));
   },
 };
 
@@ -63,9 +86,10 @@ function corsHeaders(req, env) {
   }
   return h;
 }
-function requireAdmin(req, env) {
+async function admin(req, env, fn) {
   const token = (req.headers.get("Authorization") || "").replace(/^Bearer\s+/i, "");
-  if (!env.ADMIN_TOKEN || !timingSafeEqual(token, env.ADMIN_TOKEN)) throw fail(401, "unauthorized");
+  if (!env.ADMIN_TOKEN || env.ADMIN_TOKEN.length < 16 || !timingSafeEqual(token, env.ADMIN_TOKEN)) throw fail(401, "unauthorized", "Wrong admin token");
+  return fn();
 }
 function timingSafeEqual(a, b) {
   if (a.length !== b.length) return false;
@@ -74,6 +98,13 @@ function timingSafeEqual(a, b) {
   return diff === 0;
 }
 const int = (v, d = 0) => (Number.isFinite(parseInt(v, 10)) ? parseInt(v, 10) : d);
+const body = req => req.json().catch(() => ({}));
+async function sha256(s) {
+  const d = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(s));
+  return [...new Uint8Array(d)].map(b => b.toString(16).padStart(2, "0")).join("");
+}
+const money = (cents, cur = "eur") => new Intl.NumberFormat("es-ES", { style: "currency", currency: cur.toUpperCase() }).format((cents || 0) / 100);
+const escHtml = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
 /* ---------- catalogue ---------- */
 async function products(env) {
@@ -109,22 +140,29 @@ function shippingConfig(env) {
 
 /* ---------- checkout ---------- */
 async function checkout(req, env) {
-  if (!env.STRIPE_SECRET_KEY) throw fail(503, "stripe_not_configured", "Stripe key missing");
-  const body = await req.json().catch(() => null);
-  if (!body || !Array.isArray(body.items) || !body.items.length) throw fail(400, "empty_cart", "Cart is empty");
+  if (!env.STRIPE_SECRET_KEY) throw fail(503, "stripe_not_configured", "The shop is not open yet");
+  const b = await body(req);
+  if (!Array.isArray(b.items) || !b.items.length) throw fail(400, "empty_cart", "Your bag is empty");
+
+  // anti-abuse: a visitor can't keep more than a few checkouts open (each one holds stock)
+  const ipHash = await sha256(`${req.headers.get("CF-Connecting-IP") || "local"}|${env.ADMIN_TOKEN || ""}`);
+  const open = await env.DB.prepare(
+    `SELECT COUNT(*) AS n FROM orders WHERE ip_hash = ? AND status = 'pending' AND created_at > datetime('now', '-${HOLD_MINUTES + 5} minutes')`
+  ).bind(ipHash).first();
+  if (open && open.n >= MAX_OPEN_PER_IP) throw fail(429, "too_many_checkouts", "You already have a checkout open. Finish it or wait a few minutes.");
 
   // merge duplicated SKUs and validate quantities
   const wanted = new Map();
-  for (const it of body.items.slice(0, 20)) {
+  for (const it of b.items.slice(0, 20)) {
     const sku = String(it.sku || "");
     const qty = int(it.qty, 0);
     if (!sku || qty < 1) continue;
     wanted.set(sku, Math.min(MAX_QTY, (wanted.get(sku) || 0) + qty));
   }
-  if (!wanted.size) throw fail(400, "empty_cart", "Cart is empty");
+  if (!wanted.size) throw fail(400, "empty_cart", "Your bag is empty");
 
   const ship = shippingConfig(env);
-  const zone = ship.zones[body.zone] ? body.zone : "ES";
+  const zone = ship.zones[b.zone] ? b.zone : "ES";
   if (!ship.zones[zone].countries.length) throw fail(400, "zone_unavailable", "We don't ship there yet");
 
   // read prices from D1
@@ -153,8 +191,10 @@ async function checkout(req, env) {
 
   const orderId = crypto.randomUUID();
   const subtotal = items.reduce((s, it) => s + it.price_cents * it.qty, 0);
-  await env.DB.prepare("INSERT INTO orders (id, items_json, subtotal_cents) VALUES (?, ?, ?)")
-    .bind(orderId, JSON.stringify(items), subtotal).run();
+  await env.DB.prepare(
+    `INSERT INTO orders (id, items_json, subtotal_cents, zone, ip_hash, number)
+     VALUES (?, ?, ?, ?, ?, (SELECT COALESCE(MAX(number), 1000) + 1 FROM orders))`
+  ).bind(orderId, JSON.stringify(items), subtotal, zone, ipHash).run();
 
   const shipCents = ship.freeFrom > 0 && subtotal >= ship.freeFrom ? 0 : ship.zones[zone].cents;
   const site = (env.SITE_URL || "").replace(/\/+$/, "");
@@ -172,10 +212,11 @@ async function checkout(req, env) {
     billing_address_collection: "auto",
     "phone_number_collection[enabled]": "true",
     "shipping_options[0][shipping_rate_data][type]": "fixed_amount",
-    "shipping_options[0][shipping_rate_data][display_name]": zone === "ES" ? "Shipping — Spain" : "Shipping — EU",
+    "shipping_options[0][shipping_rate_data][display_name]": zone === "ES" ? "Envío — España" : "Shipping — EU",
     "shipping_options[0][shipping_rate_data][fixed_amount][amount]": String(shipCents),
     "shipping_options[0][shipping_rate_data][fixed_amount][currency]": currency,
   };
+  if (env.STRIPE_INVOICES === "1") params["invoice_creation[enabled]"] = "true"; // Stripe charges per invoice
   ship.zones[zone].countries.forEach((c, i) => { params[`shipping_address_collection[allowed_countries][${i}]`] = c; });
   items.forEach((it, i) => {
     params[`line_items[${i}][quantity]`] = String(it.qty);
@@ -191,7 +232,7 @@ async function checkout(req, env) {
     session = await stripe(env, "POST", "checkout/sessions", params, `checkout-${orderId}`);
   } catch (err) {
     await release(env, items);
-    await env.DB.prepare("UPDATE orders SET status = 'cancelled', updated_at = datetime('now') WHERE id = ?").bind(orderId).run();
+    await setStatus(env, orderId, "cancelled");
     throw err;
   }
   await env.DB.prepare("UPDATE orders SET stripe_session = ? WHERE id = ?").bind(session.id, orderId).run();
@@ -204,6 +245,8 @@ async function release(env, items) {
     env.DB.prepare("UPDATE variants SET stock = stock + ? WHERE sku = ?").bind(it.qty, it.sku)
   ));
 }
+const setStatus = (env, id, status) =>
+  env.DB.prepare("UPDATE orders SET status = ?, updated_at = datetime('now') WHERE id = ?").bind(status, id).run();
 
 async function stripe(env, method, path, params, idempotencyKey) {
   const headers = { Authorization: `Bearer ${env.STRIPE_SECRET_KEY}`, "Content-Type": "application/x-www-form-urlencoded" };
@@ -222,6 +265,36 @@ async function stripe(env, method, path, params, idempotencyKey) {
   return data;
 }
 
+/* ---------- order state changes (webhook + cron) ---------- */
+async function markPaid(env, ord, s) {
+  if (ord.status === "paid") return false;
+  if (ord.status === "expired" || ord.status === "cancelled") {
+    // stock was already released; take it again (never below 0 — check the admin if it oversold)
+    await env.DB.batch(JSON.parse(ord.items_json).map(it =>
+      env.DB.prepare("UPDATE variants SET stock = MAX(0, stock - ?) WHERE sku = ?").bind(it.qty, it.sku)));
+  }
+  const shipping = s.collected_information?.shipping_details || s.shipping_details || null;
+  const r = await env.DB.prepare(
+    "UPDATE orders SET status = 'paid', total_cents = ?, email = ?, shipping_json = ?, updated_at = datetime('now') WHERE id = ? AND status != 'paid'"
+  ).bind(
+    s.amount_total ?? null,
+    s.customer_details?.email ?? null,
+    shipping ? JSON.stringify({ ...shipping, phone: s.customer_details?.phone ?? null }) : null,
+    ord.id,
+  ).run();
+  if (r.meta.changes !== 1) return false; // another delivery got here first
+  const fresh = await env.DB.prepare("SELECT * FROM orders WHERE id = ?").bind(ord.id).first();
+  await Promise.allSettled([emailOrderToShop(env, fresh), emailOrderToBuyer(env, fresh)]);
+  return true;
+}
+
+async function markExpired(env, ord) {
+  if (ord.status !== "pending") return false;
+  const r = await env.DB.prepare("UPDATE orders SET status = 'expired', updated_at = datetime('now') WHERE id = ? AND status = 'pending'").bind(ord.id).run();
+  if (r.meta.changes === 1) await release(env, JSON.parse(ord.items_json));
+  return r.meta.changes === 1;
+}
+
 /* ---------- webhook ---------- */
 async function webhook(req, env) {
   const raw = await req.text();
@@ -238,27 +311,15 @@ async function webhook(req, env) {
 
   switch (event.type) {
     case "checkout.session.completed":
-    case "checkout.session.async_payment_succeeded": {
-      if (s.payment_status !== "paid" && event.type === "checkout.session.completed") break; // wait for async
-      if (ord.status === "paid") break;
-      if (ord.status === "expired" || ord.status === "cancelled") {
-        // stock was already released; take it again (may go to 0, never below)
-        await env.DB.batch(JSON.parse(ord.items_json).map(it =>
-          env.DB.prepare("UPDATE variants SET stock = MAX(0, stock - ?) WHERE sku = ?").bind(it.qty, it.sku)));
-      }
-      const shipping = s.collected_information?.shipping_details || s.shipping_details || null;
-      await env.DB.prepare(
-        "UPDATE orders SET status = 'paid', total_cents = ?, email = ?, shipping_json = ?, updated_at = datetime('now') WHERE id = ?"
-      ).bind(s.amount_total ?? null, s.customer_details?.email ?? null, shipping ? JSON.stringify({ ...shipping, phone: s.customer_details?.phone ?? null }) : null, orderId).run();
+      if (s.payment_status === "paid") await markPaid(env, ord, s); // else wait for async_payment_succeeded
       break;
-    }
+    case "checkout.session.async_payment_succeeded":
+      await markPaid(env, ord, s);
+      break;
     case "checkout.session.expired":
-    case "checkout.session.async_payment_failed": {
-      if (ord.status !== "pending") break;
-      await release(env, JSON.parse(ord.items_json));
-      await env.DB.prepare("UPDATE orders SET status = 'expired', updated_at = datetime('now') WHERE id = ?").bind(orderId).run();
+    case "checkout.session.async_payment_failed":
+      await markExpired(env, ord);
       break;
-    }
   }
   return json({ received: true });
 }
@@ -266,14 +327,13 @@ async function webhook(req, env) {
 // Stripe-Signature: t=timestamp,v1=hex(HMAC_SHA256(secret, `${t}.${body}`))
 export async function verifyStripeSignature(payload, header, secret, toleranceSec = 300) {
   if (!secret || !header) return false;
-  const parts = {};
+  let t = 0;
   const sigs = [];
   for (const kv of header.split(",")) {
     const [k, v] = kv.split("=");
-    if (k === "t") parts.t = v;
+    if (k === "t") t = int(v, 0);
     if (k === "v1") sigs.push(v);
   }
-  const t = int(parts.t, 0);
   if (!t || !sigs.length || Math.abs(Date.now() / 1000 - t) > toleranceSec) return false;
   const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(secret), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
   const mac = await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(`${t}.${payload}`));
@@ -281,35 +341,163 @@ export async function verifyStripeSignature(payload, header, secret, toleranceSe
   return sigs.some(sig => timingSafeEqual(sig, hex));
 }
 
+/* ---------- cron: fix checkouts whose webhook never arrived ---------- */
+export async function reconcile(env) {
+  if (!env.STRIPE_SECRET_KEY) return { checked: 0 };
+  const { results } = await env.DB.prepare(
+    `SELECT * FROM orders WHERE status = 'pending' AND created_at < datetime('now', '-${HOLD_MINUTES + 5} minutes') LIMIT 50`
+  ).all();
+  let fixed = 0;
+  for (const ord of results) {
+    try {
+      if (!ord.stripe_session) { // crashed between hold and Stripe → just give the stock back
+        if (await markExpired(env, ord)) fixed++;
+        continue;
+      }
+      let s = await stripe(env, "GET", `checkout/sessions/${ord.stripe_session}`);
+      if (s.status === "open") s = await stripe(env, "POST", `checkout/sessions/${ord.stripe_session}/expire`, {});
+      if (s.status === "complete" && s.payment_status === "paid") { if (await markPaid(env, ord, s)) fixed++; }
+      else if (s.status === "expired") { if (await markExpired(env, ord)) fixed++; }
+    } catch (err) { console.error("reconcile", ord.id, err.message); }
+  }
+  return { checked: results.length, fixed };
+}
+
 /* ---------- thank-you page ---------- */
 async function order(url, env) {
   const sid = url.searchParams.get("session_id") || "";
   if (!/^cs_[A-Za-z0-9_]+$/.test(sid)) throw fail(400, "bad_session");
-  const o = await env.DB.prepare("SELECT id, status, items_json, total_cents FROM orders WHERE stripe_session = ?").bind(sid).first();
+  const o = await env.DB.prepare("SELECT number, status, items_json, total_cents FROM orders WHERE stripe_session = ?").bind(sid).first();
   if (!o) throw fail(404, "not_found");
   return json({
-    ref: o.id.slice(0, 8).toUpperCase(),
+    ref: `#${o.number}`,
     status: o.status,
     total: o.total_cents,
     items: JSON.parse(o.items_json).map(({ name, size, qty }) => ({ name, size, qty })),
   });
 }
 
+/* ---------- emails (optional: only if RESEND_API_KEY is set) ---------- */
+async function sendEmail(env, { to, subject, html, replyTo }) {
+  if (!env.RESEND_API_KEY || !env.MAIL_FROM || !to) return;
+  const res = await fetch("https://api.resend.com/emails", {
+    method: "POST",
+    headers: { Authorization: `Bearer ${env.RESEND_API_KEY}`, "Content-Type": "application/json" },
+    body: JSON.stringify({ from: env.MAIL_FROM, to: [to], subject, html, reply_to: replyTo || env.SHOP_EMAIL || undefined }),
+  });
+  if (!res.ok) console.error("email", res.status, await res.text());
+}
+
+function emailShell(title, inner) {
+  return `<!doctype html><html><body style="margin:0;background:#0a0d14;color:#ede3cc;font-family:Helvetica,Arial,sans-serif">
+  <div style="max-width:560px;margin:0 auto;padding:40px 24px">
+    <p style="font-family:'Times New Roman',serif;font-size:44px;margin:0 0 24px;color:#d9e2ec">d'd'd'</p>
+    <h1 style="font-size:28px;text-transform:uppercase;margin:0 0 20px;letter-spacing:-.01em">${title}</h1>
+    ${inner}
+    <p style="margin:40px 0 0;font-size:12px;color:#8c8a80">DESTROY DAT DENIM — Madrid</p>
+  </div></body></html>`;
+}
+function itemsTable(o) {
+  const rows = JSON.parse(o.items_json).map(it =>
+    `<tr><td style="padding:8px 0;border-bottom:1px solid #2a2f3a">${it.qty} × ${escHtml(it.name)} — ${escHtml(it.size)}</td>
+         <td style="padding:8px 0;border-bottom:1px solid #2a2f3a;text-align:right">${money(it.price_cents * it.qty)}</td></tr>`).join("");
+  return `<table style="width:100%;border-collapse:collapse;font-size:14px;color:#ede3cc">${rows}
+    <tr><td style="padding:10px 0"><b>Total</b></td><td style="padding:10px 0;text-align:right"><b>${money(o.total_cents ?? o.subtotal_cents)}</b></td></tr></table>`;
+}
+function addressBlock(o) {
+  const s = o.shipping_json ? JSON.parse(o.shipping_json) : null;
+  if (!s) return "";
+  const a = s.address || {};
+  return `<p style="font-size:14px;line-height:1.5">${escHtml(s.name)}<br>${escHtml(a.line1)}${a.line2 ? `<br>${escHtml(a.line2)}` : ""}<br>${escHtml(a.postal_code)} ${escHtml(a.city)}${a.state ? `, ${escHtml(a.state)}` : ""}<br>${escHtml(a.country)}${s.phone ? `<br>${escHtml(s.phone)}` : ""}</p>`;
+}
+const emailOrderToShop = (env, o) => sendEmail(env, {
+  to: env.SHOP_EMAIL,
+  subject: `Nuevo pedido #${o.number} — ${money(o.total_cents)}`,
+  html: emailShell(`Pedido #${o.number}`, `${itemsTable(o)}<h2 style="font-size:14px;margin:24px 0 8px">ENVIAR A</h2>${addressBlock(o)}
+    <p style="font-size:14px">${escHtml(o.email)}</p><p style="font-size:13px;color:#8c8a80">Márcalo como enviado en el panel (admin.html) cuando lo mandes.</p>`),
+  replyTo: o.email,
+});
+const emailOrderToBuyer = (env, o) => sendEmail(env, {
+  to: o.email,
+  subject: `DDD — order #${o.number} confirmed`,
+  html: emailShell("Thank you", `<p style="font-size:15px;line-height:1.5">Your order #${o.number} is confirmed. We'll email you again when it ships.</p>${itemsTable(o)}<h2 style="font-size:14px;margin:24px 0 8px">SHIPPING TO</h2>${addressBlock(o)}`),
+});
+const emailShipped = (env, o) => sendEmail(env, {
+  to: o.email,
+  subject: `DDD — order #${o.number} is on its way`,
+  html: emailShell("On its way", `<p style="font-size:15px;line-height:1.5">Your order #${o.number} has shipped${o.carrier ? ` with ${escHtml(o.carrier)}` : ""}.</p>
+    ${o.tracking ? `<p style="font-size:15px">Tracking: <b>${escHtml(o.tracking)}</b></p>` : ""}${itemsTable(o)}`),
+});
+
 /* ---------- admin ---------- */
-async function adminOrders(req, env) {
-  requireAdmin(req, env);
-  const { results } = await env.DB.prepare(
-    "SELECT id, status, email, items_json, total_cents, shipping_json, created_at FROM orders WHERE status != 'cancelled' ORDER BY created_at DESC LIMIT 100"
-  ).all();
-  return json(results.map(o => ({ ...o, items: JSON.parse(o.items_json), shipping: o.shipping_json ? JSON.parse(o.shipping_json) : null, items_json: undefined, shipping_json: undefined })));
+async function adminOrders(url, env) {
+  const status = url.searchParams.get("status") || "paid";
+  const where = status === "all" ? "status != 'cancelled'" : "status = ?";
+  const stmt = env.DB.prepare(
+    `SELECT id, number, status, fulfillment, carrier, tracking, shipped_at, email, items_json, subtotal_cents, total_cents, shipping_json, zone, created_at
+       FROM orders WHERE ${where} ORDER BY created_at DESC LIMIT 200`
+  );
+  const { results } = await (status === "all" ? stmt : stmt.bind(status)).all();
+  return json(results.map(({ items_json, shipping_json, ...o }) => ({
+    ...o, items: JSON.parse(items_json), shipping: shipping_json ? JSON.parse(shipping_json) : null,
+  })));
+}
+
+async function adminShip(req, env) {
+  const b = await body(req);
+  const o = await env.DB.prepare("SELECT * FROM orders WHERE id = ?").bind(String(b.id || "")).first();
+  if (!o) throw fail(404, "not_found", "Unknown order");
+  if (o.status !== "paid") throw fail(409, "not_paid", "Only paid orders can be shipped");
+  const carrier = String(b.carrier || "").slice(0, 60), tracking = String(b.tracking || "").slice(0, 120);
+  await env.DB.prepare(
+    "UPDATE orders SET fulfillment = 'shipped', carrier = ?, tracking = ?, shipped_at = datetime('now'), updated_at = datetime('now') WHERE id = ?"
+  ).bind(carrier, tracking, o.id).run();
+  const first = o.fulfillment !== "shipped";
+  if (first) await emailShipped(env, await env.DB.prepare("SELECT * FROM orders WHERE id = ?").bind(o.id).first());
+  return json({ ok: true, emailed: !!env.RESEND_API_KEY && first });
+}
+
+async function adminCatalog(env) {
+  const { results: prods } = await env.DB.prepare("SELECT * FROM products ORDER BY sort").all();
+  const { results: vars } = await env.DB.prepare("SELECT * FROM variants ORDER BY sort").all();
+  const { results: held } = await env.DB.prepare("SELECT items_json FROM orders WHERE status = 'pending'").all();
+  const holding = {};
+  held.forEach(o => JSON.parse(o.items_json).forEach(it => { holding[it.sku] = (holding[it.sku] || 0) + it.qty; }));
+  return json(prods.map(p => ({ ...p, variants: vars.filter(v => v.product_code === p.code).map(v => ({ ...v, held: holding[v.sku] || 0 })) })));
 }
 
 async function adminStock(req, env) {
-  requireAdmin(req, env);
-  const b = await req.json().catch(() => ({}));
+  const b = await body(req);
   const stock = int(b.stock, -1);
-  if (!b.sku || stock < 0) throw fail(400, "bad_request", "Need { sku, stock >= 0 }");
+  if (!b.sku || stock < 0 || stock > 9999) throw fail(400, "bad_request", "Need { sku, stock 0–9999 }");
   const r = await env.DB.prepare("UPDATE variants SET stock = ? WHERE sku = ?").bind(stock, String(b.sku)).run();
-  if (r.meta.changes !== 1) throw fail(404, "not_found", "Unknown sku");
+  if (r.meta.changes !== 1) throw fail(404, "not_found", "Unknown size");
   return json({ sku: b.sku, stock });
+}
+
+async function adminProduct(req, env) {
+  const b = await body(req);
+  const p = await env.DB.prepare("SELECT * FROM products WHERE code = ?").bind(String(b.code || "")).first();
+  if (!p) throw fail(404, "not_found", "Unknown product");
+  const price = b.price_cents === undefined ? p.price_cents : int(b.price_cents, -1);
+  if (price < 50 || price > 10000000) throw fail(400, "bad_price", "Price must be at least 0.50");
+  const active = b.active === undefined ? p.active : (b.active ? 1 : 0);
+  const name = b.name === undefined ? p.name : String(b.name).trim().slice(0, 120) || p.name;
+  await env.DB.prepare("UPDATE products SET price_cents = ?, active = ?, name = ? WHERE code = ?").bind(price, active, name, p.code).run();
+  return json({ code: p.code, price_cents: price, active, name });
+}
+
+async function adminVariant(req, env) {
+  const b = await body(req);
+  const code = String(b.code || ""), size = String(b.size || "").trim().toUpperCase().slice(0, 12);
+  const stock = int(b.stock, 0);
+  if (!size || !/^[A-Z0-9/.-]+$/.test(size)) throw fail(400, "bad_size", "Size: letters/numbers only");
+  const p = await env.DB.prepare("SELECT code FROM products WHERE code = ?").bind(code).first();
+  if (!p) throw fail(404, "not_found", "Unknown product");
+  const sku = `${code}-${size.replace(/[^A-Z0-9]/g, "")}`;
+  const next = await env.DB.prepare("SELECT COALESCE(MAX(sort), 0) + 1 AS s FROM variants WHERE product_code = ?").bind(code).first();
+  const r = await env.DB.prepare("INSERT OR IGNORE INTO variants (sku, product_code, size, stock, sort) VALUES (?, ?, ?, ?, ?)")
+    .bind(sku, code, size, Math.max(0, stock), next.s).run();
+  if (r.meta.changes !== 1) throw fail(409, "exists", "That size already exists");
+  return json({ sku, size, stock });
 }

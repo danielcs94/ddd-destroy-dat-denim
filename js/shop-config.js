@@ -8,5 +8,7 @@
    ========================================================= */
 const SHOP = {
   api: "",
+  dispatch: "2–4 working days",   // shown in each piece under Shipping & returns
+  returnsDays: 14,
 };
 if (!SHOP.api && /^(localhost|127\.0\.0\.1)$/.test(location.hostname)) SHOP.api = "http://localhost:8787";

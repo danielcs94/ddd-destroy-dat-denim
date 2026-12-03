@@ -40,6 +40,7 @@
     document.body.classList.remove("is-gated");
     $(".cursor").classList.remove("is-gate");
     setTimeout(() => gate.remove(), instant ? 0 : 1200);
+    document.dispatchEvent(new Event("ddd:gate-open"));
   }
 
   function paintDenim() {
@@ -391,13 +392,27 @@
     document.body.classList.add("is-locked");
     $(".drawer__close", drawer).focus();
     document.dispatchEvent(new CustomEvent("ddd:open-piece", { detail: p })); // js/shop.js adds sizes + bag
+    history.replaceState(null, "", `#${p.code.toLowerCase()}`); // shareable link: …/#p01
   }
   function closeDrawer() {
+    if (drawer.hidden) return;
     drawer.hidden = true;
+    if (/^#p\d+$/i.test(location.hash)) history.replaceState(null, "", location.pathname + location.search);
     document.body.classList.remove("is-locked");
     lastFocus && lastFocus.focus();
   }
   $$(".piece__btn", grid).forEach(b => b.addEventListener("click", () => openDrawer(+b.dataset.i)));
+  // links like …/#p01 open that piece (after the gate, which still shows on every visit)
+  function pieceFromHash() {
+    const m = location.hash.match(/^#(p\d+)$/i);
+    const i = m ? PIECES.findIndex(p => p.code.toLowerCase() === m[1].toLowerCase()) : -1;
+    if (i >= 0 && drawer.hidden) {
+      $("#pieces").scrollIntoView({ behavior: "instant" });
+      openDrawer(i);
+    }
+  }
+  addEventListener("hashchange", pieceFromHash);
+  if (opened) pieceFromHash(); else document.addEventListener("ddd:gate-open", () => setTimeout(pieceFromHash, 500), { once: true });
   $$("[data-close]", drawer).forEach(b => b.addEventListener("click", closeDrawer));
   addEventListener("keydown", e => {
     if (e.key !== "Escape") return;

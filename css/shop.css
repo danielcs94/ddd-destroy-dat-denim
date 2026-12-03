@@ -70,3 +70,18 @@
 .bag__note { margin: 0; color: var(--muted); font-size: 10px; text-align: center; }
 
 @media (prefers-reduced-motion: reduce) { .bag__panel, .bag__scrim { animation: none; } }
+
+/* drawer: size guide + shipping */
+.info { margin: 0 0 28px; border-top: 1px solid var(--line); }
+.info__item { border-bottom: 1px solid var(--line); }
+.info__item summary { cursor: pointer; padding: 14px 0; list-style: none; display: flex; justify-content: space-between; }
+.info__item summary::-webkit-details-marker { display: none; }
+.info__item summary::after { content: "+"; }
+.info__item[open] summary::after { content: "−"; }
+.info__item p { margin: 0 0 12px; font-size: 14px; line-height: 1.5; color: rgba(237, 227, 204, .85); }
+.info__item a { color: var(--cream); }
+.info__small { font-size: 12px !important; color: var(--muted) !important; }
+.info__scroll { overflow-x: auto; margin-bottom: 8px; }
+.info__table { width: 100%; border-collapse: collapse; font-size: 11px; }
+.info__table th, .info__table td { padding: 6px 8px 6px 0; text-align: left; border-bottom: 1px solid var(--line); white-space: nowrap; }
+.info__table thead th { opacity: .6; font-weight: 400; }

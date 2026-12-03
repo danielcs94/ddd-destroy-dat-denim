@@ -5,9 +5,11 @@
   "scripts": {
     "dev": "wrangler dev --port 8787",
     "db:local": "wrangler d1 migrations apply ddd-shop --local && wrangler d1 execute ddd-shop --local --file seed.sql",
+    "db:migrate:local": "wrangler d1 migrations apply ddd-shop --local",
     "db:remote": "wrangler d1 migrations apply ddd-shop --remote",
     "seed:remote": "wrangler d1 execute ddd-shop --remote --file seed.sql",
     "deploy": "wrangler deploy",
+    "test": "node test/flow.mjs",
     "stripe:listen": "stripe listen --forward-to localhost:8787/api/webhook"
   },
   "devDependencies": {

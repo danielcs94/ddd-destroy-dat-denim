@@ -1,0 +1,234 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, nofollow">
+  <title>Panel — DDD</title>
+  <meta name="theme-color" content="#0a0d14">
+  <link rel="icon" href="assets/favicon.ico" sizes="32x32">
+  <link rel="icon" href="assets/favicon-48.png" type="image/png" sizes="48x48">
+  <link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
+  <link rel="manifest" href="site.webmanifest">
+  <style>
+    :root { --bg: #0a0d14; --panel: #121826; --line: rgba(237,227,204,.14); --text: #ede3cc; --muted: rgba(237,227,204,.55); --rust: #c55a2b; --ok: #7fb685; }
+    * { box-sizing: border-box; }
+    body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.5 ui-monospace, "IBM Plex Mono", Menlo, monospace; }
+    a { color: inherit; }
+    button, input, select { font: inherit; color: inherit; }
+    button { background: none; border: 1px solid var(--line); padding: 8px 12px; cursor: pointer; }
+    button:hover { border-color: var(--text); }
+    button.primary { background: var(--text); color: var(--bg); border-color: var(--text); }
+    input, select { background: var(--panel); border: 1px solid var(--line); padding: 8px 10px; }
+    input:focus, select:focus, button:focus-visible { outline: 1px solid var(--rust); outline-offset: 1px; }
+    header { display: flex; justify-content: space-between; align-items: center; gap: 16px; padding: 16px clamp(16px, 3vw, 32px); border-bottom: 1px solid var(--line); position: sticky; top: 0; background: var(--bg); z-index: 2; }
+    header h1 { margin: 0; font-size: 14px; letter-spacing: .08em; }
+    nav { display: flex; gap: 8px; }
+    nav button[aria-pressed="true"] { background: var(--text); color: var(--bg); }
+    main { padding: 24px clamp(16px, 3vw, 32px) 80px; max-width: 1100px; }
+    .login { max-width: 420px; margin: 18vh auto; display: grid; gap: 12px; padding: 0 20px; }
+    .login h1 { font-size: 22px; margin: 0 0 8px; }
+    .muted { color: var(--muted); }
+    .msg { min-height: 1.5em; color: var(--rust); }
+    .msg.ok { color: var(--ok); }
+    .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 1px; background: var(--line); border: 1px solid var(--line); margin-bottom: 24px; }
+    .stats div { background: var(--bg); padding: 14px 16px; }
+    .stats b { display: block; font-size: 22px; font-weight: 500; }
+    .filters { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 16px; }
+    .order { border: 1px solid var(--line); margin-bottom: 12px; background: var(--panel); }
+    .order summary { display: grid; grid-template-columns: 90px 1fr auto auto; gap: 16px; align-items: center; padding: 14px 16px; cursor: pointer; list-style: none; }
+    .order summary::-webkit-details-marker { display: none; }
+    .order .body { padding: 0 16px 16px; display: grid; grid-template-columns: 1fr 1fr; gap: 24px; }
+    @media (max-width: 720px) { .order summary { grid-template-columns: 70px 1fr auto; } .order summary .date { display: none; } .order .body { grid-template-columns: 1fr; } }
+    .pill { display: inline-block; padding: 2px 8px; border: 1px solid currentColor; font-size: 11px; letter-spacing: .06em; text-transform: uppercase; }
+    .pill.todo { color: var(--rust); }
+    .pill.done { color: var(--ok); }
+    .pill.wait { color: var(--muted); }
+    .ship { display: grid; grid-template-columns: 1fr 1fr auto; gap: 8px; margin-top: 10px; }
+    @media (max-width: 720px) { .ship { grid-template-columns: 1fr; } }
+    table { width: 100%; border-collapse: collapse; }
+    td, th { text-align: left; padding: 8px 6px; border-bottom: 1px solid var(--line); vertical-align: middle; }
+    th { font-weight: 400; color: var(--muted); font-size: 12px; }
+    .product { border: 1px solid var(--line); background: var(--panel); padding: 16px; margin-bottom: 16px; }
+    .product__head { display: flex; flex-wrap: wrap; gap: 12px; align-items: end; justify-content: space-between; margin-bottom: 12px; }
+    .product__head h2 { margin: 0; font-size: 16px; font-weight: 500; }
+    .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+    .stock { width: 80px; }
+    .price { width: 110px; }
+    label.switch { display: inline-flex; gap: 6px; align-items: center; cursor: pointer; }
+    .empty { padding: 40px 0; color: var(--muted); }
+  </style>
+</head>
+<body>
+  <div id="app"></div>
+
+  <script src="js/shop-config.js"></script>
+  <script>
+  (() => {
+    "use strict";
+    const app = document.getElementById("app");
+    const KEY = "ddd-admin-token";
+    const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+    const eur = c => new Intl.NumberFormat("es-ES", { style: "currency", currency: "EUR" }).format((c || 0) / 100);
+    const date = s => new Date(s.replace(" ", "T") + "Z").toLocaleString("es-ES", { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" });
+    let token = sessionStorage.getItem(KEY) || "";
+    let view = "orders", filter = "todo";
+
+    async function api(path, opts = {}) {
+      const res = await fetch(`${SHOP.api}${path}`, { ...opts, headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` } });
+      const data = await res.json().catch(() => ({}));
+      if (res.status === 401) { logout(); throw new Error("Token incorrecto"); }
+      if (!res.ok) throw new Error(data.message || data.error || `Error ${res.status}`);
+      return data;
+    }
+    const post = (p, b) => api(p, { method: "POST", body: JSON.stringify(b) });
+
+    function logout() { token = ""; sessionStorage.removeItem(KEY); login(); }
+
+    function login(msg = "") {
+      if (!SHOP.api) {
+        app.innerHTML = `<div class="login"><h1>Panel DDD</h1><p class="muted">La tienda aún no está conectada: falta la URL de la API en <b>js/shop-config.js</b>. Mira TIENDA.md.</p></div>`;
+        return;
+      }
+      app.innerHTML = `<form class="login" id="login">
+        <h1>Panel DDD</h1>
+        <p class="muted">Introduce el ADMIN_TOKEN. Se guarda solo mientras esta pestaña esté abierta.</p>
+        <input type="password" name="t" placeholder="ADMIN_TOKEN" autocomplete="current-password" required>
+        <button class="primary">Entrar</button>
+        <p class="msg">${esc(msg)}</p></form>`;
+      document.getElementById("login").addEventListener("submit", async e => {
+        e.preventDefault();
+        token = e.target.t.value.trim();
+        try { await api("/api/admin/orders?status=paid"); sessionStorage.setItem(KEY, token); shell(); }
+        catch (err) { login(err.message); }
+      });
+    }
+
+    function shell() {
+      app.innerHTML = `<header>
+          <h1>DDD — PANEL</h1>
+          <nav>
+            <button data-view="orders" aria-pressed="${view === "orders"}">Pedidos</button>
+            <button data-view="products" aria-pressed="${view === "products"}">Productos y stock</button>
+            <button data-out>Salir</button>
+          </nav>
+        </header><main id="main"><p class="muted">Cargando…</p></main>`;
+      app.querySelectorAll("[data-view]").forEach(b => b.addEventListener("click", () => { view = b.dataset.view; shell(); }));
+      app.querySelector("[data-out]").addEventListener("click", logout);
+      (view === "orders" ? orders : products)().catch(err => { document.getElementById("main").innerHTML = `<p class="msg">${esc(err.message)}</p>`; });
+    }
+
+    /* ---------- orders ---------- */
+    async function orders() {
+      const main = document.getElementById("main");
+      const [paid, pending] = await Promise.all([api("/api/admin/orders?status=paid"), api("/api/admin/orders?status=pending")]);
+      const todo = paid.filter(o => o.fulfillment !== "shipped");
+      const month = new Date().toISOString().slice(0, 7);
+      const monthSales = paid.filter(o => o.created_at.startsWith(month)).reduce((s, o) => s + (o.total_cents || 0), 0);
+      const list = filter === "todo" ? todo : filter === "shipped" ? paid.filter(o => o.fulfillment === "shipped") : filter === "pending" ? pending : paid;
+
+      main.innerHTML = `
+        <div class="stats">
+          <div><span class="muted">Por enviar</span><b>${todo.length}</b></div>
+          <div><span class="muted">Pedidos pagados</span><b>${paid.length}</b></div>
+          <div><span class="muted">Ventas este mes</span><b>${eur(monthSales)}</b></div>
+          <div><span class="muted">Pagos abiertos ahora</span><b>${pending.length}</b></div>
+        </div>
+        <div class="filters">
+          ${[["todo", "Por enviar"], ["shipped", "Enviados"], ["all", "Todos pagados"], ["pending", "Pagos abiertos"]].map(([k, l]) =>
+            `<button data-f="${k}" aria-pressed="${filter === k}" ${filter === k ? 'class="primary"' : ""}>${l}</button>`).join("")}
+        </div>
+        ${list.length ? list.map(orderCard).join("") : `<p class="empty">Nada por aquí.</p>`}
+        <p class="muted" style="margin-top:32px">Reembolsos: se hacen desde el panel de Stripe. Si la prenda vuelve, súmala al stock en "Productos y stock".</p>`;
+
+      main.querySelectorAll("[data-f]").forEach(b => b.addEventListener("click", () => { filter = b.dataset.f; orders(); }));
+      main.querySelectorAll("form.ship").forEach(f => f.addEventListener("submit", async e => {
+        e.preventDefault();
+        const btn = f.querySelector("button"), msg = f.nextElementSibling;
+        btn.disabled = true;
+        try {
+          const r = await post("/api/admin/ship", { id: f.dataset.id, carrier: f.carrier.value, tracking: f.tracking.value });
+          msg.className = "msg ok"; msg.textContent = r.emailed ? "Marcado como enviado. Email enviado al cliente." : "Marcado como enviado.";
+          setTimeout(orders, 900);
+        } catch (err) { msg.className = "msg"; msg.textContent = err.message; btn.disabled = false; }
+      }));
+    }
+
+    function orderCard(o) {
+      const s = o.shipping, a = (s && s.address) || {};
+      const state = o.status === "pending" ? `<span class="pill wait">pago abierto</span>` : o.fulfillment === "shipped" ? `<span class="pill done">enviado</span>` : `<span class="pill todo">por enviar</span>`;
+      return `<details class="order" ${o.status === "paid" && o.fulfillment !== "shipped" ? "open" : ""}>
+        <summary><b>#${o.number || "—"}</b><span>${o.items.map(i => `${i.qty}× ${esc(i.name)} (${esc(i.size)})`).join(", ")}</span><span class="date muted">${date(o.created_at)}</span><span>${state} ${eur(o.total_cents ?? o.subtotal_cents)}</span></summary>
+        <div class="body">
+          <div>
+            <p class="muted">ENVIAR A</p>
+            ${s ? `<p>${esc(s.name)}<br>${esc(a.line1)}${a.line2 ? `<br>${esc(a.line2)}` : ""}<br>${esc(a.postal_code)} ${esc(a.city)}${a.state ? `, ${esc(a.state)}` : ""}<br>${esc(a.country)}</p>
+               <p>${esc(o.email)}${s.phone ? `<br>${esc(s.phone)}` : ""}</p>` : `<p class="muted">Sin datos (pago no completado).</p>`}
+          </div>
+          <div>
+            <p class="muted">PRENDAS</p>
+            <table>${o.items.map(i => `<tr><td>${i.qty} × ${esc(i.name)}</td><td>${esc(i.size)}</td><td>${eur(i.price_cents * i.qty)}</td></tr>`).join("")}</table>
+            ${o.status === "paid" ? (o.fulfillment === "shipped"
+              ? `<p>Enviado ${o.shipped_at ? date(o.shipped_at) : ""}${o.carrier ? ` · ${esc(o.carrier)}` : ""}${o.tracking ? ` · ${esc(o.tracking)}` : ""}</p>`
+              : `<form class="ship" data-id="${esc(o.id)}">
+                   <input name="carrier" placeholder="Transportista (Correos, SEUR…)">
+                   <input name="tracking" placeholder="Nº de seguimiento">
+                   <button class="primary">Marcar enviado</button>
+                 </form><p class="msg"></p>`) : ""}
+          </div>
+        </div>
+      </details>`;
+    }
+
+    /* ---------- products ---------- */
+    async function products() {
+      const main = document.getElementById("main");
+      const cat = await api("/api/admin/catalog");
+      main.innerHTML = `<p class="muted" style="margin-top:0">Los cambios se aplican al momento en la web. El stock es lo que queda libre; "reservado" son unidades en pagos abiertos (vuelven solas si no se paga).</p>
+        ${cat.map(p => `
+        <section class="product" data-code="${esc(p.code)}">
+          <div class="product__head">
+            <h2>${esc(p.code)} · ${esc(p.name)}</h2>
+            <div class="row">
+              <label>Precio € <input class="price" type="number" min="0.5" step="0.01" value="${(p.price_cents / 100).toFixed(2)}"></label>
+              <label class="switch"><input type="checkbox" class="active" ${p.active ? "checked" : ""}> En venta</label>
+              <button class="save-product">Guardar</button>
+            </div>
+          </div>
+          <table>
+            <tr><th>Talla</th><th>Stock libre</th><th>Reservado</th><th></th></tr>
+            ${p.variants.map(v => `<tr data-sku="${esc(v.sku)}"><td>${esc(v.size)}</td><td><input class="stock" type="number" min="0" max="9999" value="${v.stock}"></td><td class="muted">${v.held || ""}</td><td><button class="save-stock">Guardar</button></td></tr>`).join("")}
+          </table>
+          <div class="row" style="margin-top:12px">
+            <input class="new-size" placeholder="Nueva talla (p. ej. XL, 36)" style="width:200px">
+            <input class="new-stock stock" type="number" min="0" value="1">
+            <button class="add-size">Añadir talla</button>
+          </div>
+          <p class="msg"></p>
+        </section>`).join("")}`;
+
+      main.querySelectorAll(".product").forEach(sec => {
+        const msg = sec.querySelector(".msg"), code = sec.dataset.code;
+        const run = async (fn, okText) => {
+          try { await fn(); msg.className = "msg ok"; msg.textContent = okText; setTimeout(() => (msg.textContent = ""), 2500); }
+          catch (err) { msg.className = "msg"; msg.textContent = err.message; }
+        };
+        sec.querySelector(".save-product").addEventListener("click", () => run(() => post("/api/admin/product", {
+          code, price_cents: Math.round(parseFloat(sec.querySelector(".price").value) * 100), active: sec.querySelector(".active").checked,
+        }), "Producto guardado."));
+        sec.querySelectorAll(".save-stock").forEach(b => b.addEventListener("click", () => {
+          const tr = b.closest("tr");
+          run(() => post("/api/admin/stock", { sku: tr.dataset.sku, stock: +tr.querySelector(".stock").value }), "Stock guardado.");
+        }));
+        sec.querySelector(".add-size").addEventListener("click", () => run(async () => {
+          await post("/api/admin/variant", { code, size: sec.querySelector(".new-size").value, stock: +sec.querySelector(".new-stock").value });
+          setTimeout(products, 600);
+        }, "Talla añadida."));
+      });
+    }
+
+    token ? shell() : login();
+  })();
+  </script>
+</body>
+</html>

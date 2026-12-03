@@ -1,0 +1,7 @@
+User-agent: *
+Disallow: /admin.html
+Disallow: /gracias.html
+Disallow: /api/
+Disallow: /tools/
+
+Sitemap: https://danielcs94.github.io/ddd-destroy-dat-denim/sitemap.xml
