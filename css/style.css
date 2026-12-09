@@ -466,3 +466,13 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
   .grain, .ticker__track, .hero__scroll, .blink { animation: none; }
   .reveal { opacity: 1; transform: none; transition: none; }
 }
+
+/* 1 of 1: two full rows of 3 on desktop, 2 per row on phones */
+.pieces__group--one .pieces__grid { grid-template-columns: repeat(3, 1fr); }
+@media (max-width: 860px) {
+  .pieces__group--one .pieces__grid { grid-template-columns: repeat(2, 1fr); gap: 34px 14px; }
+  .pieces__group--one .piece .tagcard { width: 94%; margin-top: -22px; padding: 9px 10px 9px 24px; }
+  .pieces__group--one .tagcard__hole { left: 8px; width: 7px; height: 7px; margin-top: -3.5px; }
+  .pieces__group--one .tagcard__code { font-size: 9px; }
+  .pieces__group--one .tagcard__name { font-size: 15px; }
+}
