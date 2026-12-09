@@ -133,16 +133,64 @@
   const cursor = { el: $(".cursor"), label: $(".cursor__label"), x: innerWidth / 2, y: innerHeight / 2, tx: innerWidth / 2, ty: innerHeight / 2 };
   if (!opened) cursor.el.classList.add("is-gate");
   if (fine.matches) {
-    addEventListener("pointermove", e => { cursor.tx = e.clientX; cursor.ty = e.clientY; }, { passive: true });
+    const pin = $(".pin"), cv = $(".thread"), cx = cv.getContext("2d");
+    const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
+    // thread = a little rope (verlet) hanging from the pin head
+    const HEAD = { x: 27.5, y: -27.5 };           // pin head, relative to the tip
+    const N = 26, SEG = 6.5;
+    const pts = Array.from({ length: N }, (_, i) => ({ x: cursor.tx + HEAD.x, y: cursor.ty + HEAD.y + i * SEG, px: cursor.tx + HEAD.x, py: cursor.ty + HEAD.y + i * SEG }));
+    let dpr = 1;
+    const size = () => { dpr = Math.min(devicePixelRatio || 1, 2); cv.width = innerWidth * dpr; cv.height = innerHeight * dpr; };
+    size(); addEventListener("resize", size);
+
+    addEventListener("pointermove", e => { cursor.tx = e.clientX; cursor.ty = e.clientY; document.body.classList.remove("is-away"); }, { passive: true });
+    document.addEventListener("pointerleave", () => document.body.classList.add("is-away"));
     document.addEventListener("pointerover", e => {
       const t = e.target.closest("[data-cursor]");
       cursor.el.classList.toggle("is-big", !!t);
-      cursor.label.textContent = t ? t.dataset.cursor : "d'";
+      cursor.label.textContent = t ? t.dataset.cursor : "";
     });
+
+    function stepThread() {
+      pts[0].x = cursor.tx + HEAD.x; pts[0].y = cursor.ty + HEAD.y;
+      for (let i = 1; i < N; i++) {          // inertia + gravity
+        const p = pts[i], vx = (p.x - p.px) * .96, vy = (p.y - p.py) * .96;
+        p.px = p.x; p.py = p.y; p.x += vx; p.y += vy + .35;
+      }
+      for (let k = 0; k < 6; k++) {          // keep segments the same length
+        for (let i = 1; i < N; i++) {
+          const a = pts[i - 1], b = pts[i], dx = b.x - a.x, dy = b.y - a.y, d = Math.hypot(dx, dy) || 1, f = (d - SEG) / d;
+          if (i === 1) { b.x -= dx * f; b.y -= dy * f; }
+          else { a.x += dx * f * .5; a.y += dy * f * .5; b.x -= dx * f * .5; b.y -= dy * f * .5; }
+        }
+        pts[0].x = cursor.tx + HEAD.x; pts[0].y = cursor.ty + HEAD.y;
+      }
+    }
+    function drawThread() {
+      cx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      cx.clearRect(0, 0, innerWidth, innerHeight);
+      const path = () => {
+        cx.beginPath(); cx.moveTo(pts[0].x, pts[0].y);
+        for (let i = 1; i < N - 1; i++) { const m = { x: (pts[i].x + pts[i + 1].x) / 2, y: (pts[i].y + pts[i + 1].y) / 2 }; cx.quadraticCurveTo(pts[i].x, pts[i].y, m.x, m.y); }
+        cx.lineTo(pts[N - 1].x, pts[N - 1].y);
+      };
+      const g = cx.createLinearGradient(pts[0].x, pts[0].y, pts[N - 1].x, pts[N - 1].y);
+      g.addColorStop(0, "rgba(90,150,255,.95)"); g.addColorStop(1, "rgba(90,150,255,0)");
+      cx.lineCap = "round"; cx.lineJoin = "round";
+      // halo
+      path(); cx.strokeStyle = g; cx.lineWidth = 6; cx.shadowColor = "rgba(60,130,255,.9)"; cx.shadowBlur = 14; cx.globalAlpha = .35; cx.stroke();
+      // thread
+      const g2 = cx.createLinearGradient(pts[0].x, pts[0].y, pts[N - 1].x, pts[N - 1].y);
+      g2.addColorStop(0, "#9cc2ff"); g2.addColorStop(.6, "rgba(70,135,255,.85)"); g2.addColorStop(1, "rgba(70,135,255,0)");
+      path(); cx.strokeStyle = g2; cx.lineWidth = 1.6; cx.shadowBlur = 6; cx.globalAlpha = 1; cx.stroke();
+      cx.shadowBlur = 0;
+    }
     (function loop() {
       cursor.x = lerp(cursor.x, cursor.tx, .25);
       cursor.y = lerp(cursor.y, cursor.ty, .25);
       cursor.el.style.transform = `translate(${cursor.x}px, ${cursor.y}px)`;
+      pin.style.transform = `translate(${cursor.tx}px, ${cursor.ty}px)`;
+      if (!still) { stepThread(); drawThread(); }
       requestAnimationFrame(loop);
     })();
   }

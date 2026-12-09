@@ -24,8 +24,8 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,300..900&family=IBM+Plex+Mono:wght@400;500&family=Sedgwick+Ave&family=UnifrakturMaguntia&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="css/style.css?v=202612091732">
-  <link rel="stylesheet" href="css/shop.css?v=202612091732">
+  <link rel="stylesheet" href="css/style.css?v=202612091736">
+  <link rel="stylesheet" href="css/shop.css?v=202612091736">
   <link rel="preload" as="image" imagesrcset="assets/gate/denim-1400.webp 1400w, assets/gate/denim-2800.webp 2800w" imagesizes="100vw">
 </head>
 <body class="is-gated">
@@ -44,7 +44,17 @@
   </div>
 
   <!-- ============ CURSOR ============ -->
-  <div class="cursor" aria-hidden="true"><span class="cursor__label">d'</span></div>
+  <div class="cursor" aria-hidden="true"><span class="cursor__label"></span></div>
+  <canvas class="thread" aria-hidden="true"></canvas>
+  <svg class="pin" aria-hidden="true" viewBox="0 0 32 32" width="40" height="40">
+    <defs>
+      <linearGradient id="pin-steel" x1="0" y1="1" x2="1" y2="0"><stop offset="0" stop-color="#8d96a3"/><stop offset=".5" stop-color="#f2f5f8"/><stop offset="1" stop-color="#b9c1cc"/></linearGradient>
+      <radialGradient id="pin-head" cx=".35" cy=".35" r=".7"><stop offset="0" stop-color="#ffb08a"/><stop offset=".45" stop-color="#e2602b"/><stop offset="1" stop-color="#8f2f10"/></radialGradient>
+    </defs>
+    <path d="M1.5 30.5 L21 11" stroke="url(#pin-steel)" stroke-width="2" stroke-linecap="round"/>
+    <circle cx="23.5" cy="8.5" r="6" fill="url(#pin-head)"/>
+    <circle cx="21.6" cy="6.6" r="1.6" fill="#fff" opacity=".75"/>
+  </svg>
   <div class="grain" aria-hidden="true"></div>
 
   <!-- ============ TOP BAR ============ -->
@@ -245,9 +255,9 @@
     </article>
   </div>
 
-  <script src="js/data.js?v=202612091732"></script>
-  <script src="js/main.js?v=202612091732"></script>
-  <script src="js/shop-config.js?v=202612091732"></script>
-  <script src="js/shop.js?v=202612091732"></script>
+  <script src="js/data.js?v=202612091736"></script>
+  <script src="js/main.js?v=202612091736"></script>
+  <script src="js/shop-config.js?v=202612091736"></script>
+  <script src="js/shop.js?v=202612091736"></script>
 </body>
 </html>
