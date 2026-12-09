@@ -66,7 +66,7 @@ const PIECES = [
   { code: "P03", name: "d' Baggy Jeans",           series: "002_Asphalt", flat: 216, worn: [155, 140, 147, 153, 211, 213, 181],
     spec: { Fabric: "Indigo denim", Detail: "Bleached d' mark on the thigh", Fit: "Baggy, cuffed" },
     note: "The d' mark, bleached onto the thigh." },
-  { code: "P04", name: "Asymmetric Crop Jacket",   series: "002_Asphalt", flat: 266, worn: [128, 124, 175, 164, 201, 267],
+  { code: "P04", name: "Asymmetrical Jacket",      series: "002_Asphalt", flat: 266, worn: [128, 124, 175, 164, 201, 267],
     spec: { Fabric: "Washed grey-olive denim", Detail: "Off-centre closure, ddd print", Fit: "Cropped, boxy" },
     note: "Closes off-centre. Three d's stacked on the chest." },
   { code: "P05", name: "Earth-Wash Jeans",         series: "002_Asphalt", flat: 263, worn: [227, 230, 231, 246, 264, 265],
