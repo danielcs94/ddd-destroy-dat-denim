@@ -26,7 +26,7 @@ const COASTAL = [
   { n: 94,  cap: "Spray" },
   { n: 86,  cap: "Dusk" },
   { n: 89,  cap: "At the waterline" },
-  { n: 98,  cap: "Coastal editorial" },
+  { n: 98,  cap: "" },
   { n: 102, cap: "Rocky tidal flat" },
 ];
 

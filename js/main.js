@@ -196,7 +196,7 @@
     lastFocus = document.activeElement;
     lbImg.src = big(n);
     lbImg.alt = cap;
-    lbCap.textContent = showCap ? `${imgName(n)} / ${cap}` : "";
+    lbCap.textContent = showCap ? imgName(n) + (cap ? ` / ${cap}` : "") : "";
     lb.hidden = false;
     document.body.classList.add("is-locked");
     $(".lightbox__close", lb).focus();
@@ -215,7 +215,7 @@
   track.innerHTML = COASTAL.map((s, i) => `
     <figure class="shot" data-cursor="VIEW" data-i="${i}">
       <img src="${thumb(s.n)}" alt="${s.cap}" loading="lazy" decoding="async">
-      <figcaption class="mono"><b>${imgName(s.n)}</b> / ${s.cap}</figcaption>
+      <figcaption class="mono"><b>${imgName(s.n)}</b>${s.cap ? ` / ${s.cap}` : ""}</figcaption>
     </figure>`).join("") + `
     <div class="coastal__end"><p>End of<br>tide.</p><p class="mono" style="font-size:12px;margin-top:16px;font-weight:400">ARCHIVE_001 — ${COASTAL.length} FRAMES</p></div>`;
   $("#coastal-total").textContent = String(COASTAL.length).padStart(2, "0");
