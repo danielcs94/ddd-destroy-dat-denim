@@ -24,8 +24,8 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,300..900&family=IBM+Plex+Mono:wght@400;500&family=Sedgwick+Ave&family=UnifrakturMaguntia&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="css/style.css?v=202612091725">
-  <link rel="stylesheet" href="css/shop.css?v=202612091725">
+  <link rel="stylesheet" href="css/style.css?v=202612091732">
+  <link rel="stylesheet" href="css/shop.css?v=202612091732">
   <link rel="preload" as="image" imagesrcset="assets/gate/denim-1400.webp 1400w, assets/gate/denim-2800.webp 2800w" imagesizes="100vw">
 </head>
 <body class="is-gated">
@@ -148,7 +148,22 @@
         <h2 id="pieces-title" class="section-title">Pieces</h2>
         <p class="pieces__intro">Every piece shot flat on the same Madrid pavement. Hover to see it worn, open it for the details.</p>
       </div>
-      <ul class="pieces__grid" id="pieces-grid"><!-- filled by JS --></ul>
+      <div class="pieces__group pieces__group--set">
+        <div class="pieces__sub">
+          <p class="pieces__kicker mono">Drop 01 / Our classic / <b>Pre-order opens 12.12</b></p>
+          <h3 class="pieces__subtitle">The Muji Set</h3>
+          <p class="pieces__subintro">Jacket and pants in Japanese selvedge denim. Wear them alone, wear them together. The one we keep making.</p>
+        </div>
+        <ul class="pieces__grid pieces__grid--set" id="pieces-set"><!-- filled by JS --></ul>
+      </div>
+      <div class="pieces__group pieces__group--one">
+        <div class="pieces__sub">
+          <p class="pieces__kicker mono">Archive / <b>One-offs</b></p>
+          <h3 class="pieces__subtitle">1 of 1</h3>
+          <p class="pieces__subintro">Each of these exists once. When it's gone, it's gone.</p>
+        </div>
+        <ul class="pieces__grid" id="pieces-grid"><!-- filled by JS --></ul>
+      </div>
     </section>
 
     <!-- ============ MIYA ============ -->
@@ -230,9 +245,9 @@
     </article>
   </div>
 
-  <script src="js/data.js?v=202612091725"></script>
-  <script src="js/main.js?v=202612091725"></script>
-  <script src="js/shop-config.js?v=202612091725"></script>
-  <script src="js/shop.js?v=202612091725"></script>
+  <script src="js/data.js?v=202612091732"></script>
+  <script src="js/main.js?v=202612091732"></script>
+  <script src="js/shop-config.js?v=202612091732"></script>
+  <script src="js/shop.js?v=202612091732"></script>
 </body>
 </html>

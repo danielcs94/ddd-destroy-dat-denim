@@ -345,6 +345,14 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
 .pieces .pieces__intro { color: rgba(10, 13, 20, .72); }
 .pieces__head { position: relative; margin-bottom: 40px; }
 .pieces__intro { max-width: 46ch; }
+.pieces__group { position: relative; }
+.pieces__group + .pieces__group { margin-top: 110px; padding-top: 40px; border-top: 2px dashed rgba(196, 92, 44, .7); }
+.pieces__sub { margin-bottom: 34px; }
+.pieces__kicker { margin: 0 0 6px; font-size: 12px; letter-spacing: .06em; text-transform: uppercase; color: rgba(10, 13, 20, .7); }
+.pieces__kicker b { color: var(--rust); }
+.pieces__subtitle { margin: 0; font-weight: 900; font-variation-settings: "wdth" 62; text-transform: uppercase; line-height: .9; font-size: clamp(44px, 7vw, 96px); }
+.pieces__subintro { margin: 10px 0 0; max-width: 46ch; color: rgba(10, 13, 20, .72); }
+.pieces__grid--set { grid-template-columns: repeat(auto-fill, minmax(min(100%, 360px), 1fr)); max-width: 980px; }
 .pieces__grid { position: relative; list-style: none; padding: 0; margin: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 280px), 1fr)); gap: 46px 28px; }
 .piece { position: relative; }
 .piece__btn { display: block; width: 100%; text-align: left; padding: 0; }

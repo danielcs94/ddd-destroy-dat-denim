@@ -363,7 +363,8 @@
      --------------------------------------------------------- */
   const grid = $("#pieces-grid");
   const specHTML = spec => Object.entries(spec).map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join("");
-  grid.innerHTML = PIECES.map((p, i) => `
+  const setGrid = $("#pieces-set");
+  const card = (p, i) => `
     <li class="piece reveal">
       <button class="piece__btn" type="button" data-i="${i}" data-cursor="OPEN" aria-label="Open ${p.name}">
         <div class="piece__media">
@@ -373,12 +374,15 @@
         </div>
         <div class="tagcard">
           <span class="tagcard__hole"></span>
-          <p class="tagcard__code mono"><span>DDD—${p.code}</span><span>${p.series}</span></p>
+          <p class="tagcard__code mono"><span>DDD—${p.code}</span><span>${p.set ? p.series : "1 of 1"}</span></p>
           <h3 class="tagcard__name">${p.name}</h3>
           ${p.preorder ? `<p class="tagcard__pre mono">Pre-order · ${p.preorder}</p>` : ""}
         </div>
       </button>
-    </li>`).join("");
+    </li>`;
+  const cards = keep => PIECES.map((p, i) => keep(p) ? card(p, i) : "").join("");
+  setGrid.innerHTML = cards(p => p.set);
+  grid.innerHTML = cards(p => !p.set);
 
   const drawer = $("#drawer");
   function contactHref(piece) {
@@ -412,7 +416,7 @@
     document.body.classList.remove("is-locked");
     lastFocus && lastFocus.focus();
   }
-  $$(".piece__btn", grid).forEach(b => b.addEventListener("click", () => openDrawer(+b.dataset.i)));
+  $$("#pieces .piece__btn").forEach(b => b.addEventListener("click", () => openDrawer(+b.dataset.i)));
   // links like …/#p01 open that piece (after the gate, which still shows on every visit)
   function pieceFromHash() {
     const m = location.hash.match(/^#(p\d+)$/i);
