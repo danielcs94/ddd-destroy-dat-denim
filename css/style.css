@@ -383,12 +383,12 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
 .miya__portfolio { display: inline-block; margin-top: 18px; text-decoration: none; border-bottom: 1px solid currentColor; padding-bottom: 3px; }
 .miya__stack { position: relative; height: min(80vh, 760px); }
 .miya__stack img { position: absolute; width: 62%; aspect-ratio: 3 / 4; object-fit: cover; box-shadow: 0 30px 60px -20px rgba(0,0,0,.5); transition: transform .5s cubic-bezier(.3, .7, .3, 1.2); }
-.miya__stack img:nth-child(1) { left: 0; top: 4%; transform: rotate(-6deg); }
-.miya__stack img:nth-child(2) { left: 34%; top: 0; transform: rotate(4deg); aspect-ratio: 2 / 3; }
-.miya__stack img:nth-child(3) { left: 16%; top: 34%; transform: rotate(-1deg); aspect-ratio: 2 / 3; }
-.miya__stack:hover img:nth-child(1) { transform: rotate(-12deg) translate(-8%, -2%); }
-.miya__stack:hover img:nth-child(2) { transform: rotate(9deg) translate(10%, -3%); }
-.miya__stack:hover img:nth-child(3) { transform: rotate(2deg) translate(0, 6%); }
+.miya__stack img:nth-child(1) { left: 0; top: 0; width: 48%; transform: rotate(-6deg); }
+.miya__stack img:nth-child(2) { left: 50%; top: 2%; width: 46%; transform: rotate(5deg); aspect-ratio: 2 / 3; }
+.miya__stack img.miya__main { left: 0; right: 0; bottom: 4%; width: 100%; height: auto; aspect-ratio: 1280 / 854; transform: rotate(-1deg); z-index: 1; }
+.miya__stack:hover img:nth-child(1) { transform: rotate(-11deg) translate(-6%, -4%); }
+.miya__stack:hover img:nth-child(2) { transform: rotate(9deg) translate(8%, -5%); }
+.miya__stack:hover img.miya__main { transform: rotate(0deg) translateY(2%); }
 @media (max-width: 860px) {
   .miya { grid-template-columns: 1fr; }
   .miya__stack { height: 110vw; }
