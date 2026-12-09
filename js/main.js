@@ -133,68 +133,16 @@
   const cursor = { el: $(".cursor"), label: $(".cursor__label"), x: innerWidth / 2, y: innerHeight / 2, tx: innerWidth / 2, ty: innerHeight / 2 };
   if (!opened) cursor.el.classList.add("is-gate");
   if (fine.matches) {
-    const pin = $(".pin"), cv = $(".thread"), cx = cv.getContext("2d");
-    const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
-    // thread = a short rope (verlet) trailing from the pin head; only visible while the mouse moves
-    const HEAD = { x: 16, y: -16 };           // pin head, relative to the tip
-    const N = 16, SEG = 5;
-    const pts = Array.from({ length: N }, () => ({ x: cursor.tx + HEAD.x, y: cursor.ty + HEAD.y, px: cursor.tx + HEAD.x, py: cursor.ty + HEAD.y }));
-    let dpr = 1, vis = 0, lastX = cursor.tx, lastY = cursor.ty;
-    const size = () => { dpr = Math.min(devicePixelRatio || 1, 2); cv.width = innerWidth * dpr; cv.height = innerHeight * dpr; };
-    size(); addEventListener("resize", size);
-
-    addEventListener("pointermove", e => { cursor.tx = e.clientX; cursor.ty = e.clientY; document.body.classList.remove("is-away"); }, { passive: true });
-    document.addEventListener("pointerleave", () => document.body.classList.add("is-away"));
+    addEventListener("pointermove", e => { cursor.tx = e.clientX; cursor.ty = e.clientY; }, { passive: true });
     document.addEventListener("pointerover", e => {
       const t = e.target.closest("[data-cursor]");
       cursor.el.classList.toggle("is-big", !!t);
-      cursor.label.textContent = t ? t.dataset.cursor : "";
+      cursor.label.textContent = t ? t.dataset.cursor : "d'";
     });
-
-    function stepThread() {
-      const hx = cursor.tx + HEAD.x, hy = cursor.ty + HEAD.y;
-      for (let i = 1; i < N; i++) {          // inertia + a touch of gravity
-        const p = pts[i], vx = (p.x - p.px) * .9, vy = (p.y - p.py) * .9;
-        p.px = p.x; p.py = p.y; p.x += vx; p.y += vy + .06;
-      }
-      for (let k = 0; k < 5; k++) {          // keep segments the same length
-        pts[0].x = hx; pts[0].y = hy;
-        for (let i = 1; i < N; i++) {
-          const a = pts[i - 1], b = pts[i], dx = b.x - a.x, dy = b.y - a.y, d = Math.hypot(dx, dy) || 1;
-          if (d <= SEG) continue;             // slack thread can bunch up
-          const f = (d - SEG) / d;
-          if (i === 1) { b.x -= dx * f; b.y -= dy * f; }
-          else { a.x += dx * f * .5; a.y += dy * f * .5; b.x -= dx * f * .5; b.y -= dy * f * .5; }
-        }
-      }
-      pts[0].x = hx; pts[0].y = hy;
-    }
-    function drawThread() {
-      cx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      cx.clearRect(0, 0, innerWidth, innerHeight);
-      if (vis < .01) return;
-      const path = () => {
-        cx.beginPath(); cx.moveTo(pts[0].x, pts[0].y);
-        for (let i = 1; i < N - 1; i++) cx.quadraticCurveTo(pts[i].x, pts[i].y, (pts[i].x + pts[i + 1].x) / 2, (pts[i].y + pts[i + 1].y) / 2);
-        cx.lineTo(pts[N - 1].x, pts[N - 1].y);
-      };
-      const grad = (a, b) => { const g = cx.createLinearGradient(pts[0].x, pts[0].y, pts[N - 1].x, pts[N - 1].y); g.addColorStop(0, a); g.addColorStop(1, b); return g; };
-      cx.lineCap = "round"; cx.lineJoin = "round";
-      path(); cx.strokeStyle = grad("rgba(80,140,255,.9)", "rgba(80,140,255,0)"); cx.lineWidth = 3; cx.shadowColor = "rgba(70,130,255,.8)"; cx.shadowBlur = 8; cx.globalAlpha = .28 * vis; cx.stroke();
-      path(); cx.strokeStyle = grad("#a9c8ff", "rgba(80,140,255,0)"); cx.lineWidth = 1; cx.shadowBlur = 3; cx.globalAlpha = vis; cx.stroke();
-      cx.shadowBlur = 0; cx.globalAlpha = 1;
-    }
     (function loop() {
       cursor.x = lerp(cursor.x, cursor.tx, .25);
       cursor.y = lerp(cursor.y, cursor.ty, .25);
       cursor.el.style.transform = `translate(${cursor.x}px, ${cursor.y}px)`;
-      pin.style.transform = `translate(${cursor.tx}px, ${cursor.ty}px)`;
-      if (!still) {
-        const speed = Math.hypot(cursor.tx - lastX, cursor.ty - lastY); lastX = cursor.tx; lastY = cursor.ty;
-        const want = Math.min(1, speed / 3);
-        vis += (want - vis) * (want > vis ? .3 : .07);
-        stepThread(); drawThread();
-      }
       requestAnimationFrame(loop);
     })();
   }

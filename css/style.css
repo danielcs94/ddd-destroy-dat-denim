@@ -110,25 +110,21 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
 /* =========================================================
    CURSOR (fine pointers only)
    ========================================================= */
-.cursor, .pin, .thread { display: none; }
+.cursor { display: none; }
 @media (pointer: fine) {
   body, a, button { cursor: none; }
   #gate-canvas { cursor: none; }
   .cursor {
     display: grid; place-items: center;
     position: fixed; left: 0; top: 0; z-index: 120; pointer-events: none;
-    width: 0; height: 0; margin: 0; border-radius: 50%;
-    border: 1px solid transparent; mix-blend-mode: difference;
-    transition: width .25s, height .25s, margin .25s, background .25s, border-color .25s;
+    width: 34px; height: 34px; margin: -17px 0 0 -17px; border-radius: 50%;
+    border: 1px solid var(--cream); mix-blend-mode: difference;
+    transition: width .25s, height .25s, margin .25s, background .25s;
   }
-  .cursor__label { font-family: var(--f-mono); font-size: 11px; color: var(--raw); letter-spacing: .08em; }
+  .cursor__label { font-family: var(--f-gothic); font-size: 16px; color: var(--cream); transition: font-size .2s; }
   .cursor.is-big { width: 86px; height: 86px; margin: -43px 0 0 -43px; background: var(--cream); }
-  /* the pin: its tip sits exactly on the pointer */
-  .pin { display: block; position: fixed; left: 0; top: 0; z-index: 122; pointer-events: none; margin: -21.1px 0 0 -.9px; filter: drop-shadow(0 1px 1.5px rgba(0,0,0,.35)); transition: opacity .2s; }
-  /* the blue thread hanging from the pin head */
-  .thread { display: block; position: fixed; inset: 0; width: 100vw; height: 100vh; z-index: 121; pointer-events: none; }
-  .is-away .pin, .is-away .thread { opacity: 0; }
-  .cursor.is-gate { width: 90px; height: 90px; margin: -45px 0 0 -45px; border-color: var(--cream); border-style: dashed; }
+  .cursor.is-big .cursor__label { font-family: var(--f-mono); font-size: 11px; color: var(--raw); letter-spacing: .08em; }
+  .cursor.is-gate { width: 90px; height: 90px; margin: -45px 0 0 -45px; border-style: dashed; }
 }
 
 /* =========================================================
