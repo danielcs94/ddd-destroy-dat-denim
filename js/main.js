@@ -369,11 +369,13 @@
         <div class="piece__media">
           <img class="piece__flat" src="${thumb(p.flat)}" alt="${p.name}, flat lay" loading="lazy" decoding="async">
           <img class="piece__worn" src="${thumb(p.worn[0])}" alt="" loading="lazy" decoding="async">
+          ${p.preorder ? `<span class="piece__stamp mono">Pre-order</span>` : ""}
         </div>
         <div class="tagcard">
           <span class="tagcard__hole"></span>
           <p class="tagcard__code mono"><span>DDD—${p.code}</span><span>${p.series}</span></p>
           <h3 class="tagcard__name">${p.name}</h3>
+          ${p.preorder ? `<p class="tagcard__pre mono">Pre-order · ${p.preorder}</p>` : ""}
         </div>
       </button>
     </li>`).join("");
@@ -391,7 +393,7 @@
       `<img src="${big(n)}" alt="${p.name} — ${k ? "worn" : "flat lay"}" loading="${k < 2 ? "eager" : "lazy"}" decoding="async">`).join("");
     $("#drawer-code").innerHTML = `<span>DDD—${p.code}</span><span>${p.series}</span>`;
     $("#drawer-title").textContent = p.name;
-    $("#drawer-spec").innerHTML = specHTML(p.spec) + `<dt>Price</dt><dd>On request</dd>`;
+    $("#drawer-spec").innerHTML = specHTML(p.spec) + (p.preorder ? `<dt>Status</dt><dd class="drawer__pre">Pre-order · ${p.preorder}</dd>` : "") + `<dt>Price</dt><dd>On request</dd>`;
     $("#drawer-note").textContent = p.note;
     const ask = $("#drawer-ask");
     ask.href = contactHref(p);
