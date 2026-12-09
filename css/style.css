@@ -251,7 +251,7 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
 /* =========================================================
    THE DOOR — stop-motion
    ========================================================= */
-.door { position: relative; height: 520vh; background: var(--rust); color: var(--raw); }
+.door { position: relative; height: 380vh; background: var(--rust); color: var(--raw); }
 .door__pin { position: sticky; top: 0; height: 100vh; display: grid; grid-template-columns: 1fr auto; align-items: center; gap: var(--gutter); padding: calc(var(--bar-h) + 10px) var(--gutter) var(--gutter); overflow: hidden; }
 .door .path, .door .path b { color: var(--raw); }
 .door .path { opacity: .7; }
@@ -273,7 +273,7 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
 .door__counter b { font-size: 22px; font-weight: 500; }
 .door__ref { opacity: .6; margin-left: 12px; }
 @media (max-width: 860px) {
-  .door { height: 420vh; }
+  .door { height: 310vh; }
   .door__pin { grid-template-columns: 1fr; grid-template-rows: auto 1fr; align-items: start; gap: 10px; }
   .door__text, .door__looks, .door__play { display: none; }
   .door .section-title { font-size: 64px; }

@@ -106,8 +106,9 @@ const SIZE_GUIDES = {
 };
 
 // Stop-motion sequences in assets/frames (prefix + photo number)
+// keep: how many frames of that look are shown (picked evenly); remove it to show them all
 const DOOR = {
-  a: { range: [[181, 186], [195, 210]], label: "LOOK A" },
-  b: { range: [[243, 258]],             label: "LOOK B" },
-  c: { range: [[313, 346]],             label: "LOOK C" },
+  a: { range: [[181, 186], [195, 210]], label: "LOOK A", keep: 15 },
+  b: { range: [[243, 258]],             label: "LOOK B", keep: 11 },
+  c: { range: [[313, 346]],             label: "LOOK C", keep: 24 },
 };

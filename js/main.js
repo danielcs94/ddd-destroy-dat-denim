@@ -196,7 +196,7 @@
     lastFocus = document.activeElement;
     lbImg.src = big(n);
     lbImg.alt = cap;
-    lbCap.textContent = showCap ? imgName(n) + (cap ? ` / ${cap}` : "") : "";
+    lbCap.textContent = showCap ? imgName(n) : "";
     lb.hidden = false;
     document.body.classList.add("is-locked");
     $(".lightbox__close", lb).focus();
@@ -215,7 +215,7 @@
   track.innerHTML = COASTAL.map((s, i) => `
     <figure class="shot" data-cursor="VIEW" data-i="${i}">
       <img src="${thumb(s.n)}" alt="${s.cap}" loading="lazy" decoding="async">
-      <figcaption class="mono"><b>${imgName(s.n)}</b>${s.cap ? ` / ${s.cap}` : ""}</figcaption>
+      <figcaption class="mono"><b>${imgName(s.n)}</b></figcaption>
     </figure>`).join("") + `
     <div class="coastal__end"><p>End of<br>tide.</p><p class="mono" style="font-size:12px;margin-top:16px;font-weight:400">ARCHIVE_001 — ${COASTAL.length} FRAMES</p></div>`;
   $("#coastal-total").textContent = String(COASTAL.length).padStart(2, "0");
@@ -251,9 +251,15 @@
      --------------------------------------------------------- */
   const door = $("#doorway"), doorImg = $("#door-img");
   const frames = [];
-  Object.entries(DOOR).forEach(([k, seq]) => seq.range.forEach(([a, b]) => {
-    for (let n = a; n <= b; n++) frames.push({ src: `assets/frames/${k}${n}.webp`, look: k, n });
-  }));
+  Object.entries(DOOR).forEach(([k, seq]) => {
+    const all = [];
+    seq.range.forEach(([a, b]) => { for (let n = a; n <= b; n++) all.push(n); });
+    const keep = Math.min(seq.keep || all.length, all.length);
+    for (let i = 0; i < keep; i++) {
+      const n = all[keep === 1 ? 0 : Math.round(i * (all.length - 1) / (keep - 1))];
+      frames.push({ src: `assets/frames/${k}${n}.webp`, look: k, n });
+    }
+  });
   $("#door-total").textContent = String(frames.length).padStart(3, "0");
   let framesLoaded = false, doorIdx = -1, playing = null;
   function preloadFrames() {
