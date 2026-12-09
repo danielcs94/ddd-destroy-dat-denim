@@ -124,7 +124,7 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
   .cursor__label { font-family: var(--f-mono); font-size: 11px; color: var(--raw); letter-spacing: .08em; }
   .cursor.is-big { width: 86px; height: 86px; margin: -43px 0 0 -43px; background: var(--cream); }
   /* the pin: its tip sits exactly on the pointer */
-  .pin { display: block; position: fixed; left: 0; top: 0; z-index: 122; pointer-events: none; margin: -38.1px 0 0 -1.9px; filter: drop-shadow(0 2px 2px rgba(0,0,0,.45)); transition: opacity .2s; }
+  .pin { display: block; position: fixed; left: 0; top: 0; z-index: 122; pointer-events: none; margin: -21.1px 0 0 -.9px; filter: drop-shadow(0 1px 1.5px rgba(0,0,0,.35)); transition: opacity .2s; }
   /* the blue thread hanging from the pin head */
   .thread { display: block; position: fixed; inset: 0; width: 100vw; height: 100vh; z-index: 121; pointer-events: none; }
   .is-away .pin, .is-away .thread { opacity: 0; }

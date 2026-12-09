@@ -135,11 +135,11 @@
   if (fine.matches) {
     const pin = $(".pin"), cv = $(".thread"), cx = cv.getContext("2d");
     const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
-    // thread = a little rope (verlet) hanging from the pin head
-    const HEAD = { x: 27.5, y: -27.5 };           // pin head, relative to the tip
-    const N = 26, SEG = 6.5;
-    const pts = Array.from({ length: N }, (_, i) => ({ x: cursor.tx + HEAD.x, y: cursor.ty + HEAD.y + i * SEG, px: cursor.tx + HEAD.x, py: cursor.ty + HEAD.y + i * SEG }));
-    let dpr = 1;
+    // thread = a short rope (verlet) trailing from the pin head; only visible while the mouse moves
+    const HEAD = { x: 16, y: -16 };           // pin head, relative to the tip
+    const N = 16, SEG = 5;
+    const pts = Array.from({ length: N }, () => ({ x: cursor.tx + HEAD.x, y: cursor.ty + HEAD.y, px: cursor.tx + HEAD.x, py: cursor.ty + HEAD.y }));
+    let dpr = 1, vis = 0, lastX = cursor.tx, lastY = cursor.ty;
     const size = () => { dpr = Math.min(devicePixelRatio || 1, 2); cv.width = innerWidth * dpr; cv.height = innerHeight * dpr; };
     size(); addEventListener("resize", size);
 
@@ -152,45 +152,49 @@
     });
 
     function stepThread() {
-      pts[0].x = cursor.tx + HEAD.x; pts[0].y = cursor.ty + HEAD.y;
-      for (let i = 1; i < N; i++) {          // inertia + gravity
-        const p = pts[i], vx = (p.x - p.px) * .96, vy = (p.y - p.py) * .96;
-        p.px = p.x; p.py = p.y; p.x += vx; p.y += vy + .35;
+      const hx = cursor.tx + HEAD.x, hy = cursor.ty + HEAD.y;
+      for (let i = 1; i < N; i++) {          // inertia + a touch of gravity
+        const p = pts[i], vx = (p.x - p.px) * .9, vy = (p.y - p.py) * .9;
+        p.px = p.x; p.py = p.y; p.x += vx; p.y += vy + .06;
       }
-      for (let k = 0; k < 6; k++) {          // keep segments the same length
+      for (let k = 0; k < 5; k++) {          // keep segments the same length
+        pts[0].x = hx; pts[0].y = hy;
         for (let i = 1; i < N; i++) {
-          const a = pts[i - 1], b = pts[i], dx = b.x - a.x, dy = b.y - a.y, d = Math.hypot(dx, dy) || 1, f = (d - SEG) / d;
+          const a = pts[i - 1], b = pts[i], dx = b.x - a.x, dy = b.y - a.y, d = Math.hypot(dx, dy) || 1;
+          if (d <= SEG) continue;             // slack thread can bunch up
+          const f = (d - SEG) / d;
           if (i === 1) { b.x -= dx * f; b.y -= dy * f; }
           else { a.x += dx * f * .5; a.y += dy * f * .5; b.x -= dx * f * .5; b.y -= dy * f * .5; }
         }
-        pts[0].x = cursor.tx + HEAD.x; pts[0].y = cursor.ty + HEAD.y;
       }
+      pts[0].x = hx; pts[0].y = hy;
     }
     function drawThread() {
       cx.setTransform(dpr, 0, 0, dpr, 0, 0);
       cx.clearRect(0, 0, innerWidth, innerHeight);
+      if (vis < .01) return;
       const path = () => {
         cx.beginPath(); cx.moveTo(pts[0].x, pts[0].y);
-        for (let i = 1; i < N - 1; i++) { const m = { x: (pts[i].x + pts[i + 1].x) / 2, y: (pts[i].y + pts[i + 1].y) / 2 }; cx.quadraticCurveTo(pts[i].x, pts[i].y, m.x, m.y); }
+        for (let i = 1; i < N - 1; i++) cx.quadraticCurveTo(pts[i].x, pts[i].y, (pts[i].x + pts[i + 1].x) / 2, (pts[i].y + pts[i + 1].y) / 2);
         cx.lineTo(pts[N - 1].x, pts[N - 1].y);
       };
-      const g = cx.createLinearGradient(pts[0].x, pts[0].y, pts[N - 1].x, pts[N - 1].y);
-      g.addColorStop(0, "rgba(90,150,255,.95)"); g.addColorStop(1, "rgba(90,150,255,0)");
+      const grad = (a, b) => { const g = cx.createLinearGradient(pts[0].x, pts[0].y, pts[N - 1].x, pts[N - 1].y); g.addColorStop(0, a); g.addColorStop(1, b); return g; };
       cx.lineCap = "round"; cx.lineJoin = "round";
-      // halo
-      path(); cx.strokeStyle = g; cx.lineWidth = 6; cx.shadowColor = "rgba(60,130,255,.9)"; cx.shadowBlur = 14; cx.globalAlpha = .35; cx.stroke();
-      // thread
-      const g2 = cx.createLinearGradient(pts[0].x, pts[0].y, pts[N - 1].x, pts[N - 1].y);
-      g2.addColorStop(0, "#9cc2ff"); g2.addColorStop(.6, "rgba(70,135,255,.85)"); g2.addColorStop(1, "rgba(70,135,255,0)");
-      path(); cx.strokeStyle = g2; cx.lineWidth = 1.6; cx.shadowBlur = 6; cx.globalAlpha = 1; cx.stroke();
-      cx.shadowBlur = 0;
+      path(); cx.strokeStyle = grad("rgba(80,140,255,.9)", "rgba(80,140,255,0)"); cx.lineWidth = 3; cx.shadowColor = "rgba(70,130,255,.8)"; cx.shadowBlur = 8; cx.globalAlpha = .28 * vis; cx.stroke();
+      path(); cx.strokeStyle = grad("#a9c8ff", "rgba(80,140,255,0)"); cx.lineWidth = 1; cx.shadowBlur = 3; cx.globalAlpha = vis; cx.stroke();
+      cx.shadowBlur = 0; cx.globalAlpha = 1;
     }
     (function loop() {
       cursor.x = lerp(cursor.x, cursor.tx, .25);
       cursor.y = lerp(cursor.y, cursor.ty, .25);
       cursor.el.style.transform = `translate(${cursor.x}px, ${cursor.y}px)`;
       pin.style.transform = `translate(${cursor.tx}px, ${cursor.ty}px)`;
-      if (!still) { stepThread(); drawThread(); }
+      if (!still) {
+        const speed = Math.hypot(cursor.tx - lastX, cursor.ty - lastY); lastX = cursor.tx; lastY = cursor.ty;
+        const want = Math.min(1, speed / 3);
+        vis += (want - vis) * (want > vis ? .3 : .07);
+        stepThread(); drawThread();
+      }
       requestAnimationFrame(loop);
     })();
   }
