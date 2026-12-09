@@ -59,7 +59,7 @@ const PIECES = [
     guide: "jacket", set: true, preorder: "Opens 12.12",
     spec: { Fabric: "Japanese selvedge denim", Detail: "Silver-tone hardware", Fit: "Oversized trucker" },
     note: "Selvedge denim. Oversized. Part of the Muji Set. Works alone. Works together." },
-  { code: "P02", name: "The Muji Set Pants",       series: "Drop 01",     flat: 64,  worn: [2, 61, 15, 89, 82],
+  { code: "P02", name: "The Muji Set Pants",       series: "Drop 01",     flat: 64,  worn: [96, 2, 61, 15, 89, 82],
     guide: "jean", set: true, preorder: "Opens 12.12",
     spec: { Fabric: "100% Japanese selvedge denim", Fit: "Straight, raw" },
     note: "Straight. Raw. Simple. The kind of jean you keep for years. Part of the Muji Set. Works alone. Works together." },

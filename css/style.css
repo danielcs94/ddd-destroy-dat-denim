@@ -362,6 +362,7 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
 .piece__btn { display: block; width: 100%; text-align: left; padding: 0; }
 .piece__media { position: relative; aspect-ratio: 1; overflow: hidden; background: var(--raw-2); }
 .piece__media img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; transition: opacity .45s, transform .8s cubic-bezier(.2, .7, .2, 1); }
+.pieces__grid--set .piece__media { aspect-ratio: 2 / 3; }
 .piece__media .piece__worn { opacity: 0; transform: scale(1.06); }
 .piece__btn:hover .piece__worn, .piece__btn:focus-visible .piece__worn { opacity: 1; transform: scale(1); }
 .piece__btn:hover .piece__flat { transform: scale(1.04); }
