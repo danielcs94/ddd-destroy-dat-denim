@@ -325,33 +325,33 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
    PIECES — flat lays + garment tags
    ========================================================= */
 /* light-wash denim: twill diagonals + slub fibres + faded wash + stitched seams */
-.pieces { background: #8ea8cd; color: var(--raw); padding: calc(var(--bar-h) + 40px) var(--gutter) 100px; position: relative; overflow: hidden; }
-.pieces::before {
+.pieces { background: #16264a; color: var(--cream); padding: calc(var(--bar-h) + 40px) var(--gutter) 100px; position: relative; overflow: hidden; }
+.pieces::before { /* raw indigo denim: slub fibres + right-hand twill + worn fades */
   content: ""; position: absolute; inset: 0; pointer-events: none;
   background:
-    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='240' height='240'%3E%3Cfilter id='f'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9 .012' numOctaves='2' seed='7'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 .55 -.2'/%3E%3C/filter%3E%3Crect width='240' height='240' filter='url(%23f)'/%3E%3C/svg%3E"),
-    repeating-linear-gradient(118deg, rgba(255,255,255,.16) 0 1px, transparent 1px 3px),
-    repeating-linear-gradient(118deg, transparent 0 2px, rgba(18,34,74,.16) 2px 3px, transparent 3px 5px),
-    radial-gradient(ellipse 60% 45% at 28% 22%, rgba(238,244,252,.55), transparent 70%),
-    radial-gradient(ellipse 50% 40% at 78% 70%, rgba(230,238,250,.35), transparent 70%),
-    linear-gradient(180deg, rgba(29,46,82,.10), transparent 30%, transparent 70%, rgba(29,46,82,.22));
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='240' height='240'%3E%3Cfilter id='f'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9 .012' numOctaves='2' seed='7'/%3E%3CfeColorMatrix values='0 0 0 0 .78 0 0 0 0 .85 0 0 0 0 1 0 0 0 .32 -.12'/%3E%3C/filter%3E%3Crect width='240' height='240' filter='url(%23f)'/%3E%3C/svg%3E"),
+    repeating-linear-gradient(118deg, rgba(150,180,235,.10) 0 1px, transparent 1px 3px),
+    repeating-linear-gradient(118deg, transparent 0 2px, rgba(4,9,24,.35) 2px 3px, transparent 3px 5px),
+    radial-gradient(ellipse 55% 40% at 26% 20%, rgba(90,125,190,.30), transparent 70%),
+    radial-gradient(ellipse 45% 35% at 80% 72%, rgba(80,115,180,.20), transparent 70%),
+    linear-gradient(180deg, rgba(4,8,20,.35), transparent 25%, transparent 75%, rgba(4,8,20,.45));
 }
 .pieces::after { /* top + bottom seams, orange stitching */
   content: ""; position: absolute; left: 0; right: 0; top: 14px; bottom: 14px; pointer-events: none;
-  border-top: 2px dashed rgba(197, 106, 43, .85); border-bottom: 2px dashed rgba(197, 106, 43, .85);
-  box-shadow: 0 -8px 0 -6px rgba(10,20,40,.18), 0 8px 0 -6px rgba(10,20,40,.18);
+  border-top: 2px dashed rgba(214, 120, 54, .9); border-bottom: 2px dashed rgba(214, 120, 54, .9);
+  box-shadow: 0 -8px 0 -6px rgba(0,0,0,.35), 0 8px 0 -6px rgba(0,0,0,.35);
 }
-.pieces .path, .pieces .path b, .pieces .section-title { color: var(--raw); }
-.pieces .pieces__intro { color: rgba(10, 13, 20, .72); }
+.pieces .path, .pieces .path b, .pieces .section-title { color: var(--cream); }
+.pieces .pieces__intro { color: rgba(237, 227, 204, .72); }
 .pieces__head { position: relative; margin-bottom: 40px; }
 .pieces__intro { max-width: 46ch; }
 .pieces__group { position: relative; }
 .pieces__group + .pieces__group { margin-top: 110px; padding-top: 40px; border-top: 2px dashed rgba(196, 92, 44, .7); }
 .pieces__sub { margin-bottom: 34px; }
-.pieces__kicker { margin: 0 0 6px; font-size: 12px; letter-spacing: .06em; text-transform: uppercase; color: rgba(10, 13, 20, .7); }
-.pieces__kicker b { color: var(--rust); }
+.pieces__kicker { margin: 0 0 6px; font-size: 12px; letter-spacing: .06em; text-transform: uppercase; color: rgba(237, 227, 204, .66); }
+.pieces__kicker b { color: #e2783f; }
 .pieces__subtitle { margin: 0; font-weight: 900; font-variation-settings: "wdth" 62; text-transform: uppercase; line-height: .9; font-size: clamp(44px, 7vw, 96px); }
-.pieces__subintro { margin: 10px 0 0; max-width: 46ch; color: rgba(10, 13, 20, .72); }
+.pieces__subintro { margin: 10px 0 0; max-width: 46ch; color: rgba(237, 227, 204, .72); }
 .pieces__grid--set { grid-template-columns: repeat(auto-fill, minmax(min(100%, 360px), 1fr)); max-width: 980px; }
 .pieces__grid { position: relative; list-style: none; padding: 0; margin: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 280px), 1fr)); gap: 46px 28px; }
 .piece { position: relative; }
