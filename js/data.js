@@ -5,7 +5,7 @@
 
 // TODO: fill in Miya's real contact details (left empty = link does nothing)
 const CONFIG = {
-  instagramHandle: "",           // e.g. "destroydatdenim" (without @)
+  instagramHandle: "destroydatdenim",           // e.g. "destroydatdenim" (without @)
   email: "",                     // e.g. "hello@destroydatdenim.com"
 };
 
@@ -44,7 +44,6 @@ const ASPHALT = [
   { n: 262, cap: "Rail" },
   { n: 289, cap: "Balloon" },
   { n: 299, cap: "Tag wall" },
-  { n: 305, cap: "Back turned" },
   { n: 162, cap: "Collar" },
   { n: 241, cap: "White loops" },
 ];

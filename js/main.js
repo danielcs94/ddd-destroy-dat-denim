@@ -463,7 +463,7 @@
   const navIO = new IntersectionObserver(es => es.forEach(e => {
     if (e.isIntersecting) navLinks.forEach(a => a.classList.toggle("is-active", a.getAttribute("href") === `#${e.target.id}`));
   }), { rootMargin: "-45% 0px -50% 0px" });
-  ["coastal", "doorway", "asphalt", "pieces", "miya"].forEach(id => navIO.observe(document.getElementById(id)));
+  ["coastal", "doorway", "asphalt", "pieces", "about"].forEach(id => navIO.observe(document.getElementById(id)));
 
   /* ---------------------------------------------------------
      SCROLL / RESIZE LOOP

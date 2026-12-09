@@ -388,6 +388,8 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
 .miya .path { color: rgba(10,13,20,.55); }
 .miya .path b { color: var(--raw); }
 .miya__name { margin: 0; font-weight: 900; font-variation-settings: "wdth" 62; text-transform: uppercase; font-size: clamp(80px, 15vw, 240px); line-height: .8; letter-spacing: -.02em; }
+.about__name { font-size: clamp(56px, 8.4vw, 150px); line-height: .86; }
+.about__name .gothic { text-transform: none; font-weight: 400; font-size: 1.02em; }
 .miya__role { margin: 18px 0 30px; color: var(--rust-deep); }
 .miya__manifesto { max-width: 52ch; font-size: clamp(17px, 1.5vw, 21px); }
 .miya__manifesto p:first-child { font-size: 1.5em; font-weight: 700; line-height: 1.1; font-variation-settings: "wdth" 80; }
