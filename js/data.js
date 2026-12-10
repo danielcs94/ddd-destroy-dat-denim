@@ -6,7 +6,7 @@
 // TODO: fill in Miya's real contact details (left empty = link does nothing)
 const CONFIG = {
   instagramHandle: "destroydatdenim",           // e.g. "destroydatdenim" (without @)
-  email: "",                     // e.g. "hello@destroydatdenim.com"
+  email: "destroydatdenim@gmail.com",
 };
 
 // Original camera file name for each exported photo (used as archival captions)
@@ -80,6 +80,9 @@ const PIECES = [
   { code: "P08", name: "Utility Vest",             series: "002_Asphalt", flat: 275, worn: [277, 274],
     spec: { Fabric: "Olive canvas", Detail: "Navy cord collar, tag on back", Pockets: "Four" },
     note: "Destroy Dat Denim written across the back like a tag." },
+  { code: "P09", name: "Balloon Trousers",         series: "002_Asphalt", flat: 284, worn: [282, 345, 303, 308, 332],
+    spec: { Fabric: "Cream cotton", Detail: "Gathered at the ankle", Fit: "Balloon" },
+    note: "Enough fabric to move like a skirt when you kick." },
 ];
 
 // Size guides, garment measured flat, in cm. Pieces point here with `guide: "jacket" | "jean"`.

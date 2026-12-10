@@ -466,18 +466,3 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
   .grain, .ticker__track, .hero__scroll, .blink { animation: none; }
   .reveal { opacity: 1; transform: none; transition: none; }
 }
-
-/* Pieces: one centred column (max 1400px); cards the same width in both blocks.
-   1 of 1 = 3 per row, The Muji Set = 2 cards of that same width, centred. Phones: see below. */
-.pieces__head, .pieces__group { max-width: 1400px; margin-left: auto; margin-right: auto; }
-.pieces__group--one .pieces__grid { grid-template-columns: repeat(3, 1fr); }
-@media (min-width: 861px) {
-  .pieces__grid--set { max-width: none; grid-template-columns: repeat(2, calc((100% - 56px) / 3)); justify-content: center; }
-}
-@media (max-width: 860px) {
-  .pieces__group--one .pieces__grid { grid-template-columns: repeat(2, 1fr); gap: 34px 14px; }
-  .pieces__group--one .piece .tagcard { width: 94%; margin-top: -22px; padding: 9px 10px 9px 24px; }
-  .pieces__group--one .tagcard__hole { left: 8px; width: 7px; height: 7px; margin-top: -3.5px; }
-  .pieces__group--one .tagcard__code { font-size: 9px; }
-  .pieces__group--one .tagcard__name { font-size: 15px; }
-}

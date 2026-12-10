@@ -24,7 +24,7 @@
     "SHIPPING_FREE_FROM_CENTS": "0",
     // Emails (optional, via Resend — needs the domain). Leave empty to rely on Stripe's own emails
     "MAIL_FROM": "",            // e.g. "DDD <orders@destroydatdenim.com>"
-    "SHOP_EMAIL": "",           // Miya's inbox: gets a copy of every order, and is the reply-to
+    "SHOP_EMAIL": "destroydatdenim@gmail.com",           // Miya's inbox: gets a copy of every order, and is the reply-to
     // "1" = Stripe also issues a PDF invoice per order (Stripe charges a small fee per invoice)
     "STRIPE_INVOICES": "0"
   }
