@@ -109,5 +109,5 @@ const SIZE_GUIDES = {
 const DOOR = {
   a: { range: [[181, 186], [195, 210]], label: "LOOK A", keep: 15 },
   b: { range: [[243, 258]],             label: "LOOK B", keep: 11 },
-  c: { range: [[313, 346]],             label: "LOOK C", keep: 24 },
+  c: { range: [[314, 314], [320, 320], [322, 322], [329, 329], [346, 346]], label: "LOOK C" }, // only the well-lit frames
 };
