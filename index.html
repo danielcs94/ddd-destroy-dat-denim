@@ -24,8 +24,8 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,300..900&family=IBM+Plex+Mono:wght@400;500&family=Sedgwick+Ave&family=UnifrakturMaguntia&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="css/style.css?v=202612121142">
-  <link rel="stylesheet" href="css/shop.css?v=202612121142">
+  <link rel="stylesheet" href="css/style.css?v=202612121149">
+  <link rel="stylesheet" href="css/shop.css?v=202612121149">
   <link rel="preload" as="image" imagesrcset="assets/gate/denim-1400.webp 1400w, assets/gate/denim-2800.webp 2800w" imagesizes="100vw">
 </head>
 <body class="is-gated">
@@ -53,10 +53,10 @@
       <span class="gothic">d</span><span class="tick">'</span><span class="gothic">d</span><span class="tick">'</span><span class="gothic">d</span><span class="tick">'</span>
     </a>
     <nav class="bar__nav mono" aria-label="Main">
+      <a href="#pieces">Pieces</a>
       <a href="#coastal">001_Gallery</a>
       <a href="#doorway">The_Door</a>
       <a href="#asphalt" hidden>002_Asphalt</a>
-      <a href="#pieces">Pieces</a>
       <a href="#about">About</a>
     </nav>
     <p class="bar__clock mono"><span>MAD</span> <span id="clock">--:--</span></p>
@@ -86,19 +86,43 @@
 
     <div class="ticker" aria-hidden="true">
       <div class="ticker__track mono">
-        <span>dESTROY DAT DENIM ✕ ARCHIVE_001 GALLERY ✕ ARCHIVE_002 ASPHALT ✕ MADRID ✕ d' ✕ </span>
-        <span>dESTROY DAT DENIM ✕ ARCHIVE_001 GALLERY ✕ ARCHIVE_002 ASPHALT ✕ MADRID ✕ d' ✕ </span>
+        <span>dESTROY DAT DENIM ✕ THE MUJI SET ✕ ARCHIVE_001 GALLERY ✕ MADRID ✕ d' ✕ </span>
+        <span>dESTROY DAT DENIM ✕ THE MUJI SET ✕ ARCHIVE_001 GALLERY ✕ MADRID ✕ d' ✕ </span>
       </div>
     </div>
+
+    <!-- ============ PIECES — laid out on the pavement ============ -->
+    <section id="pieces" class="pieces" aria-labelledby="pieces-title">
+      <div class="pieces__head">
+        <p class="path mono">01_Destroy_Dat_Denim / <b>Garment_Details</b> /</p>
+        <h2 id="pieces-title" class="section-title">Pieces</h2>
+        <p class="pieces__intro">Every piece shot flat on the same Madrid pavement. Hover to see it worn, open it for the details.</p>
+      </div>
+      <div class="pieces__group pieces__group--set">
+        <div class="pieces__sub">
+          <p class="pieces__kicker mono">Drop 01 / Our classic / <b>Pre-order opens 12.12</b></p>
+          <h3 class="pieces__subtitle">The Muji Set</h3>
+          <p class="pieces__subintro">Jacket and pants in Japanese selvedge denim. Wear them alone, wear them together. The one we keep making.</p>
+        </div>
+        <ul class="pieces__grid pieces__grid--set" id="pieces-set"><!-- filled by JS --></ul>
+      </div>
+      <div class="pieces__group pieces__group--one" hidden><!-- 1 of 1: hidden for now -->
+        <div class="pieces__sub">
+          <p class="pieces__kicker mono">Archive / <b>One-offs</b></p>
+          <h3 class="pieces__subtitle">1 of 1</h3>
+          <p class="pieces__subintro">Each of these exists once. When it's gone, it's gone.</p>
+        </div>
+        <ul class="pieces__grid" id="pieces-grid"><!-- filled by JS --></ul>
+      </div>
+    </section>
 
     <!-- ============ ARCHIVE 001 — COASTAL (horizontal pinned gallery) ============ -->
     <section id="coastal" class="coastal" aria-labelledby="coastal-title">
       <div class="coastal__pin">
         <div class="coastal__head">
-          <p class="path mono">01_Destroy_Dat_Denim / <b>ARCHIVE_001_Gallery</b> /</p>
+          <p class="path mono">02_Destroy_Dat_Denim / <b>ARCHIVE_001_Gallery</b> /</p>
           <h2 id="coastal-title" class="section-title">Gallery<sup class="mono">001</sup></h2>
-          <p class="coastal__intro">Raw denim taken to the tide line. Jacket and jeans soaked, dragged across rock and left to dry in the last light.</p>
-          <p class="coastal__tide mono">TIDE <span id="tide">LOW</span> · <span id="coastal-count">01</span>/<span id="coastal-total">--</span></p>
+          <p class="coastal__tide mono">TIDE <span id="tide">LOW</span></p>
         </div>
         <div class="coastal__track" id="coastal-track"><!-- filled by JS --></div>
       </div>
@@ -108,7 +132,7 @@
     <section id="doorway" class="door" aria-labelledby="door-title">
       <div class="door__pin">
         <div class="door__info">
-          <p class="path mono">02_Destroy_Dat_Denim / <b>The_Door</b> /</p>
+          <p class="path mono">03_Destroy_Dat_Denim / <b>The_Door</b> /</p>
           <h2 id="door-title" class="section-title">The Door</h2>
           <p class="door__text">One orange doorway in Madrid. Three looks. Frames from the shoot, played back in order — scroll to move.</p>
           <ol class="door__looks mono" id="door-looks">
@@ -133,37 +157,12 @@
     <!-- ============ ARCHIVE 002 — ASPHALT (draggable flash-photo pile) ============ -->
     <section id="asphalt" class="asphalt" aria-labelledby="asphalt-title" hidden><!-- Asphalt: hidden for now -->
       <div class="asphalt__head">
-        <p class="path mono">03_Destroy_Dat_Denim / <b>ARCHIVE_002_Asphalt</b> /</p>
+        <p class="path mono">04_Destroy_Dat_Denim / <b>ARCHIVE_002_Asphalt</b> /</p>
         <h2 id="asphalt-title" class="section-title">Asphalt<sup class="mono">002</sup></h2>
         <p class="asphalt__intro">Madrid, after dark. Flash on, graffiti doors, wet pavement.<span class="only-fine"> The prints are on the table — <b>drag them around</b>, click one to open it.</span></p>
         <button class="asphalt__shuffle mono only-fine" id="shuffle" type="button">↻ RESHUFFLE</button>
       </div>
       <div class="asphalt__table" id="asphalt-table"><!-- filled by JS --></div>
-    </section>
-
-    <!-- ============ PIECES — laid out on the pavement ============ -->
-    <section id="pieces" class="pieces" aria-labelledby="pieces-title">
-      <div class="pieces__head">
-        <p class="path mono">04_Destroy_Dat_Denim / <b>Garment_Details</b> /</p>
-        <h2 id="pieces-title" class="section-title">Pieces</h2>
-        <p class="pieces__intro">Every piece shot flat on the same Madrid pavement. Hover to see it worn, open it for the details.</p>
-      </div>
-      <div class="pieces__group pieces__group--set">
-        <div class="pieces__sub">
-          <p class="pieces__kicker mono">Drop 01 / Our classic / <b>Pre-order opens 12.12</b></p>
-          <h3 class="pieces__subtitle">The Muji Set</h3>
-          <p class="pieces__subintro">Jacket and pants in Japanese selvedge denim. Wear them alone, wear them together. The one we keep making.</p>
-        </div>
-        <ul class="pieces__grid pieces__grid--set" id="pieces-set"><!-- filled by JS --></ul>
-      </div>
-      <div class="pieces__group pieces__group--one" hidden><!-- 1 of 1: hidden for now -->
-        <div class="pieces__sub">
-          <p class="pieces__kicker mono">Archive / <b>One-offs</b></p>
-          <h3 class="pieces__subtitle">1 of 1</h3>
-          <p class="pieces__subintro">Each of these exists once. When it's gone, it's gone.</p>
-        </div>
-        <ul class="pieces__grid" id="pieces-grid"><!-- filled by JS --></ul>
-      </div>
     </section>
 
     <!-- ============ ABOUT — DDD ============ -->
@@ -247,9 +246,9 @@
     </article>
   </div>
 
-  <script src="js/data.js?v=202612121142"></script>
-  <script src="js/main.js?v=202612121142"></script>
-  <script src="js/shop-config.js?v=202612121142"></script>
-  <script src="js/shop.js?v=202612121142"></script>
+  <script src="js/data.js?v=202612121149"></script>
+  <script src="js/main.js?v=202612121149"></script>
+  <script src="js/shop-config.js?v=202612121149"></script>
+  <script src="js/shop.js?v=202612121149"></script>
 </body>
 </html>

@@ -217,8 +217,7 @@
       <img src="${thumb(s.n)}" alt="${s.cap}" loading="lazy" decoding="async">
       <figcaption class="mono"><b>${imgName(s.n)}</b></figcaption>
     </figure>`).join("") + `
-    <div class="coastal__end"><p>End of<br>tide.</p><p class="mono" style="font-size:12px;margin-top:16px;font-weight:400">ARCHIVE_001 — ${COASTAL.length} FRAMES</p></div>`;
-  $("#coastal-total").textContent = String(COASTAL.length).padStart(2, "0");
+    <div class="coastal__end"><p>End of<br>tide.</p></div>`;
   $$(".shot", track).forEach(f => f.addEventListener("click", () => {
     const s = COASTAL[f.dataset.i]; openLightbox(s.n, s.cap);
   }));
@@ -243,7 +242,6 @@
     coastal.style.backgroundColor = `rgb(${c})`;
     coastal.classList.toggle("coastal--dark", p > .35);
     $("#tide").textContent = p < .33 ? "LOW" : p < .7 ? "RISING" : "HIGH";
-    $("#coastal-count").textContent = String(Math.min(COASTAL.length, Math.floor(p * COASTAL.length) + 1)).padStart(2, "0");
   }
 
   /* ---------------------------------------------------------
