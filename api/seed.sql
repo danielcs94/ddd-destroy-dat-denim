@@ -1,12 +1,13 @@
--- DROP 01. ⚠️ PRICES AND STOCK ARE PLACEHOLDERS — Miya must confirm them before going live.
+-- DROP 01. Prices confirmed 12.12: jacket €200, pants €190, both €380 (set discount lives in the Worker: SET_OFF_CENTS).
+-- ⚠️ STOCK IS STILL A PLACEHOLDER — Miya must confirm sizes and units before going live.
 -- Re-running this file resets products and stock (orders are kept).
 DELETE FROM variants;
 DELETE FROM products;
 
 INSERT INTO products (code, name, price_cents, active, sort) VALUES
-  ('P01', 'The Muji Set Jacket',          22000, 1, 1),
-  ('P02', 'The Muji Set Pants',           18000, 1, 2),
-  ('P11', 'The Muji Set Vest',            15000, 0, 3),  -- off until there are photos
+  ('P01', 'The Muji Jacket',              20000, 1, 1),
+  ('P02', 'The Muji Pants',               19000, 1, 2),
+  ('P11', 'The Muji Vest',                15000, 0, 3),  -- off until there are photos
   ('P12', 'Your Grandma''s Tablecloth Jean', 19000, 0, 4); -- off until there are photos
 
 INSERT INTO variants (sku, product_code, size, stock, sort) VALUES

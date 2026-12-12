@@ -72,6 +72,7 @@
           </select>
         </label>
         <dl class="bag__sum">
+          <dt data-bag-deal hidden>Muji Set</dt><dd data-bag-deal hidden></dd>
           <dt>Subtotal</dt><dd data-bag-subtotal>—</dd>
           <dt>Shipping</dt><dd data-bag-shipping>—</dd>
           <dt>Total</dt><dd data-bag-total>—</dd>
@@ -87,10 +88,19 @@
 
   function totals() {
     const lines = bag.read().filter(l => bySku.has(l.sku));
-    const sub = lines.reduce((s, l) => s + bySku.get(l.sku).product.price * l.qty, 0);
+    const full = lines.reduce((s, l) => s + bySku.get(l.sku).product.price * l.qty, 0);
+    const deal = setDeal(lines);
+    const sub = full - deal;
     const z = cat.shipping.zones[zoneSel.value] || cat.shipping.zones.ES;
     const ship = !lines.length ? 0 : cat.shipping.freeFrom > 0 && sub >= cat.shipping.freeFrom ? 0 : z.cents;
-    return { lines, sub, ship, total: sub + ship };
+    return { lines, deal, sub, ship, total: sub + ship };
+  }
+  // jacket + pants in the bag → set price (same rule as the Worker)
+  function setDeal(lines) {
+    const s = cat.set;
+    if (!s || !s.off) return 0;
+    const units = code => lines.reduce((n, l) => n + (bySku.get(l.sku).product.code === code ? l.qty : 0), 0);
+    return Math.min(...s.codes.map(units)) * s.off;
   }
 
   function paint() {
@@ -124,6 +134,8 @@
     }).join("") : `<li class="bag__empty mono">Your bag is empty.</li>`;
 
     const t = totals();
+    $$("[data-bag-deal]", panel).forEach(el => { el.hidden = !t.deal; });
+    $("dd[data-bag-deal]", panel).textContent = t.deal ? `−${fmt(t.deal)}` : "";
     $("[data-bag-subtotal]", panel).textContent = fmt(t.sub);
     $("[data-bag-shipping]", panel).textContent = t.lines.length ? (t.ship ? fmt(t.ship) : "Free") : "—";
     $("[data-bag-total]", panel).textContent = fmt(t.total);
@@ -191,6 +203,7 @@
     $(".buy", drawer)?.remove();
     $(".info", drawer)?.remove();
     const ask = $("#drawer-ask");
+    if (piece.bundle) return fillBundle(piece, ask);
     const p = byCode.get(piece.code);
     if (!p) { ask.hidden = false; return; }
     ask.hidden = true;
@@ -236,6 +249,50 @@
     });
     buy.addEventListener("change", () => { $(".buy__msg", buy).textContent = ""; });
   }
+  /* the Muji Set: one size per piece, both go in the bag */
+  function setPrice(piece) {
+    const parts = piece.bundle.map(c => byCode.get(c));
+    if (parts.some(x => !x)) return null;
+    const full = parts.reduce((s, x) => s + x.price, 0);
+    return { parts, full, price: full - ((cat.set && cat.set.off) || 0) };
+  }
+  function fillBundle(piece, ask) {
+    const sp = setPrice(piece);
+    if (!sp) { ask.hidden = false; return; }
+    ask.hidden = true;
+    const priceDt = $$("dt", $("#drawer-spec")).find(dt => dt.textContent === "Price");
+    if (priceDt) priceDt.nextElementSibling.innerHTML = `${fmt(sp.price)} <s>${fmt(sp.full)}</s>`;
+    const anyIn = sp.parts.every(x => x.variants.some(v => v.available));
+    const buy = document.createElement("form");
+    buy.className = "buy";
+    buy.noValidate = true;
+    buy.innerHTML = sp.parts.map((x, k) => `
+      <fieldset class="buy__sizes">
+        <legend class="mono">${esc(x.name.replace(/^The Muji /i, "").toUpperCase())} SIZE</legend>
+        ${x.variants.map(v => `
+          <label class="buy__size${v.available ? "" : " is-out"}">
+            <input type="radio" name="sku${k}" value="${esc(v.sku)}" ${v.available ? "" : "disabled"}>
+            <span class="mono">${esc(v.size)}</span>
+          </label>`).join("")}
+      </fieldset>`).join("") + `
+      <button class="buy__add mono" type="submit" ${anyIn ? "" : "disabled"}>${anyIn ? "ADD SET TO BAG" : "SOLD OUT"}</button>
+      <p class="buy__msg mono" role="status"></p>`;
+    $("#drawer-note").after(buy);
+    buy.after(infoBlock(piece));
+    buy.addEventListener("submit", e => {
+      e.preventDefault();
+      const sel = sp.parts.map((_, k) => $(`input[name=sku${k}]:checked`, buy));
+      const msg = $(".buy__msg", buy);
+      if (sel.some(x => !x)) { msg.textContent = "Choose a size for each piece."; return; }
+      sel.forEach(x => bag.add(x.value));
+      const btn = $(".buy__add", buy);
+      btn.textContent = "ADDED ✓"; btn.classList.add("is-done");
+      msg.innerHTML = `<button type="button" class="buy__view">VIEW BAG →</button>`;
+      $(".buy__view", msg).addEventListener("click", openBag);
+      setTimeout(() => { btn.textContent = "ADD SET TO BAG"; btn.classList.remove("is-done"); }, 1400);
+    });
+    buy.addEventListener("change", () => { $(".buy__msg", buy).textContent = ""; });
+  }
   /* size guide + shipping & returns, under the add button */
   function infoBlock(piece) {
     const wrap = document.createElement("div");
@@ -275,6 +332,11 @@
   function priceTags() {
     $$(".piece__btn[data-i]").forEach(btn => {
       const piece = PIECES[+btn.dataset.i];
+      if (piece && piece.bundle) {
+        const sp = setPrice(piece);
+        if (sp) $(".tagcard__price", btn).innerHTML = `${fmt(sp.price)} <s>${fmt(sp.full)}</s>`;
+        return;
+      }
       const p = piece && byCode.get(piece.code);
       $(".tagcard__price", btn)?.remove();
       if (!p) return;
@@ -296,7 +358,7 @@
         description: pc.note,
         sku: p.code,
         brand: { "@type": "Brand", name: "Destroy Dat Denim" },
-        image: [pc.flat, ...pc.worn].slice(0, 4).map(n => new URL(`assets/img/${n}.webp`, location.href).href),
+        image: (pc.gallery || [pc.flat, ...pc.worn].map(n => `assets/img/${n}.webp`)).slice(0, 4).map(src => new URL(src, location.href).href),
         url: new URL(`#${p.code.toLowerCase()}`, location.href.split("#")[0]).href,
         offers: {
           "@type": "Offer",

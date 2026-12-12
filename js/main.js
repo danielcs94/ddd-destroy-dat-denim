@@ -370,12 +370,14 @@
   const grid = $("#pieces-grid");
   const specHTML = spec => Object.entries(spec).map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join("");
   const setGrid = $("#pieces-set");
+  const euro = n => `€${n}`;
+  const bundleFull = b => b.bundle.reduce((s, c) => s + (PIECES.find(x => x.code === c)?.price || 0), 0);
   const card = (p, i) => `
     <li class="piece reveal">
       <button class="piece__btn" type="button" data-i="${i}" data-cursor="OPEN" aria-label="Open ${p.name}">
         <div class="piece__media">
-          <img class="piece__flat" src="${thumb(p.flat)}" alt="${p.name}, flat lay" loading="lazy" decoding="async">
-          <img class="piece__worn" src="${thumb(p.worn[0])}" alt="" loading="lazy" decoding="async">
+          <img class="piece__flat" src="${p.cover || thumb(p.flat)}" alt="${p.name}${p.cover ? "" : ", flat lay"}" loading="lazy" decoding="async">
+          <img class="piece__worn" src="${p.hover || thumb(p.worn[0])}" alt="" loading="lazy" decoding="async">
           ${p.preorder ? `<span class="piece__stamp mono">Pre-order</span>` : ""}
         </div>
         <div class="tagcard">
@@ -383,6 +385,7 @@
           <p class="tagcard__code mono"><span>DDD—${p.code}</span><span>${p.set ? p.series : "1 of 1"}</span></p>
           <h3 class="tagcard__name">${p.name}</h3>
           ${p.preorder ? `<p class="tagcard__pre mono">Pre-order · ${p.preorder}</p>` : ""}
+          ${p.price ? `<p class="tagcard__price mono">${euro(p.price)}${p.bundle ? ` <s>${euro(bundleFull(p))}</s>` : ""}</p>` : ""}
         </div>
       </button>
     </li>`;
@@ -399,11 +402,11 @@
   function openDrawer(i) {
     const p = PIECES[i];
     lastFocus = document.activeElement;
-    $("#drawer-gallery").innerHTML = [p.flat, ...p.worn].map((n, k) =>
-      `<img src="${big(n)}" alt="${p.name} — ${k ? "worn" : "flat lay"}" loading="${k < 2 ? "eager" : "lazy"}" decoding="async">`).join("");
+    $("#drawer-gallery").innerHTML = (p.gallery || [p.flat, ...p.worn].map(big)).map((src, k) =>
+      `<img src="${src}" alt="${p.name} — ${p.gallery || k ? "worn" : "flat lay"}" loading="${k < 2 ? "eager" : "lazy"}" decoding="async">`).join("");
     $("#drawer-code").innerHTML = `<span>DDD—${p.code}</span><span>${p.series}</span>`;
     $("#drawer-title").textContent = p.name;
-    $("#drawer-spec").innerHTML = specHTML(p.spec) + (p.preorder ? `<dt>Status</dt><dd class="drawer__pre">Pre-order · ${p.preorder}</dd>` : "") + `<dt>Price</dt><dd>On request</dd>`;
+    $("#drawer-spec").innerHTML = specHTML(p.spec) + (p.preorder ? `<dt>Status</dt><dd class="drawer__pre">Pre-order · ${p.preorder}</dd>` : "") + `<dt>Price</dt><dd>${p.price ? euro(p.price) + (p.bundle ? ` <s>${euro(bundleFull(p))}</s>` : "") : "On request"}</dd>`;
     $("#drawer-note").textContent = p.note;
     const ask = $("#drawer-ask");
     ask.href = contactHref(p);

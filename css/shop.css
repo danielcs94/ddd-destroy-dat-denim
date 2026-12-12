@@ -8,6 +8,7 @@
 
 /* price on piece tags */
 .tagcard__price { margin: 6px 0 0; font-size: 12px; }
+.tagcard__price s, #drawer-spec s { opacity: .5; margin-left: 4px; }
 
 /* drawer: buy block */
 .buy { margin: 0 0 24px; }

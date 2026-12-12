@@ -118,6 +118,7 @@ async function products(env) {
   return json({
     currency: env.CURRENCY || "eur",
     shipping: shippingConfig(env),
+    set: setConfig(env),
     products: prods.map(p => ({
       code: p.code,
       name: p.name,
@@ -125,6 +126,29 @@ async function products(env) {
       variants: vars.filter(v => v.product_code === p.code).map(v => ({ sku: v.sku, size: v.size, available: v.stock > 0 })),
     })),
   });
+}
+
+// The Muji Set: every jacket + pants pair in one order costs SET_OFF_CENTS less (default €10: 200 + 190 → 380)
+function setConfig(env) {
+  return { codes: (env.SET_CODES || "P01,P02").split(",").map(s => s.trim()).filter(Boolean), off: int(env.SET_OFF_CENTS, 1000) };
+}
+// splits lines of the last code of the set so `pairs` units carry the set discount
+function applySet(env, items) {
+  const s = setConfig(env);
+  if (!s.off || s.codes.length < 2) return items;
+  const units = code => items.reduce((n, it) => n + (it.code === code ? it.qty : 0), 0);
+  let pairs = Math.min(...s.codes.map(units));
+  if (!pairs) return items;
+  const last = s.codes[s.codes.length - 1];
+  const out = [];
+  for (const it of items) {
+    if (it.code !== last || !pairs) { out.push(it); continue; }
+    const n = Math.min(pairs, it.qty);
+    pairs -= n;
+    out.push({ ...it, qty: n, price_cents: it.price_cents - s.off, set: true });
+    if (it.qty > n) out.push({ ...it, qty: it.qty - n });
+  }
+  return out;
 }
 
 function shippingConfig(env) {
@@ -168,7 +192,7 @@ async function checkout(req, env) {
   // read prices from D1
   const skus = [...wanted.keys()];
   const { results: rows } = await env.DB.prepare(
-    `SELECT v.sku, v.size, v.stock, p.name, p.price_cents FROM variants v
+    `SELECT v.sku, v.size, v.stock, v.product_code, p.name, p.price_cents FROM variants v
        JOIN products p ON p.code = v.product_code
       WHERE p.active = 1 AND v.sku IN (${skus.map(() => "?").join(",")})`
   ).bind(...skus).all();
@@ -176,7 +200,7 @@ async function checkout(req, env) {
   const items = skus.map(sku => {
     const r = bySku.get(sku);
     if (!r) throw fail(409, "unavailable", `${sku} is no longer available`);
-    return { sku, name: r.name, size: r.size, qty: wanted.get(sku), price_cents: r.price_cents };
+    return { sku, code: r.product_code, name: r.name, size: r.size, qty: wanted.get(sku), price_cents: r.price_cents };
   });
 
   // hold stock atomically: each UPDATE only succeeds if enough units remain
@@ -190,11 +214,12 @@ async function checkout(req, env) {
   }
 
   const orderId = crypto.randomUUID();
-  const subtotal = items.reduce((s, it) => s + it.price_cents * it.qty, 0);
+  const lines = applySet(env, items); // priced lines (stock holds above stay per SKU)
+  const subtotal = lines.reduce((s, it) => s + it.price_cents * it.qty, 0);
   await env.DB.prepare(
     `INSERT INTO orders (id, items_json, subtotal_cents, zone, ip_hash, number)
      VALUES (?, ?, ?, ?, ?, (SELECT COALESCE(MAX(number), 1000) + 1 FROM orders))`
-  ).bind(orderId, JSON.stringify(items), subtotal, zone, ipHash).run();
+  ).bind(orderId, JSON.stringify(lines), subtotal, zone, ipHash).run();
 
   const shipCents = ship.freeFrom > 0 && subtotal >= ship.freeFrom ? 0 : ship.zones[zone].cents;
   const site = (env.SITE_URL || "").replace(/\/+$/, "");
@@ -218,11 +243,11 @@ async function checkout(req, env) {
   };
   if (env.STRIPE_INVOICES === "1") params["invoice_creation[enabled]"] = "true"; // Stripe charges per invoice
   ship.zones[zone].countries.forEach((c, i) => { params[`shipping_address_collection[allowed_countries][${i}]`] = c; });
-  items.forEach((it, i) => {
+  lines.forEach((it, i) => {
     params[`line_items[${i}][quantity]`] = String(it.qty);
     params[`line_items[${i}][price_data][currency]`] = currency;
     params[`line_items[${i}][price_data][unit_amount]`] = String(it.price_cents);
-    params[`line_items[${i}][price_data][product_data][name]`] = `${it.name} — ${it.size}`;
+    params[`line_items[${i}][price_data][product_data][name]`] = `${it.name} — ${it.size}${it.set ? " (Muji Set price)" : ""}`;
     params[`line_items[${i}][price_data][product_data][metadata][sku]`] = it.sku;
   });
   // Payment methods (card, Apple Pay, Google Pay) are chosen in the Stripe Dashboard, not here.

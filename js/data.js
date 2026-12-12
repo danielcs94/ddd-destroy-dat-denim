@@ -54,14 +54,26 @@ const PIECES = [
   // set: true → shown in "The Muji Set" block; everything else goes under "1 of 1"
   // preorder: shows a PRE-ORDER stamp + this text (delete the field to remove it)
   // P01 + P02 are DROP 01 and on sale (price, sizes and stock live in the shop database, api/seed.sql)
-  { code: "P01", name: "The Muji Set Jacket",      series: "Drop 01",     flat: 92,  worn: [17, 7, 95, 93, 94],
-    guide: "jacket", set: true, preorder: "Opens 12.12",
+  // cover/hover = vertical photos for the card; gallery = horizontal photos inside the piece
+  { code: "P01", name: "The Muji Jacket",          series: "Drop 01",     flat: 92,  worn: [17, 7, 95, 93, 94],
+    cover: "assets/img/muji/v31.webp", hover: "assets/img/muji/v22.webp",
+    gallery: ["assets/img/muji/h25.webp", "assets/img/muji/h26.webp", "assets/img/muji/h21.webp", "assets/img/muji/h29.webp", "assets/img/muji/h28.webp"],
+    price: 200, guide: "jacket", set: true, preorder: "Opens 12.12",
     spec: { Fabric: "100% Japanese selvedge denim", Colour: "Blue", Fit: "Straight / baggy", "Made in": "Morocco" },
     note: "Selvedge denim. Oversized. Part of the Muji Set. Works alone. Works together." },
-  { code: "P02", name: "The Muji Set Pants",       series: "Drop 01",     flat: 64,  worn: [96, 2, 61, 15, 89, 82],
-    guide: "jean", set: true, preorder: "Opens 12.12",
+  { code: "P02", name: "The Muji Pants",           series: "Drop 01",     flat: 64,  worn: [96, 2, 61, 15, 89, 82],
+    cover: "assets/img/muji/v23.webp", hover: "assets/img/muji/v24.webp",
+    gallery: ["assets/img/muji/h29.webp", "assets/img/muji/h27.webp", "assets/img/muji/h21.webp", "assets/img/muji/h28.webp"],
+    price: 190, guide: "jean", set: true, preorder: "Opens 12.12",
     spec: { Fabric: "100% Japanese selvedge denim", Colour: "Blue", Fit: "Straight / baggy", "Made in": "Morocco" },
     note: "Straight. Raw. Simple. The kind of jean you keep for years. Part of the Muji Set. Works alone. Works together." },
+  // both pieces together — not a product of its own: the bag gets the jacket + the pants, and the set price
+  { code: "SET", name: "The Muji Set — Jacket + Pants", series: "Drop 01", flat: 92, worn: [17],
+    cover: "assets/img/muji/v22.webp", hover: "assets/img/muji/v31.webp",
+    gallery: ["assets/img/muji/h28.webp", "assets/img/muji/h27.webp", "assets/img/muji/h29.webp", "assets/img/muji/h21.webp", "assets/img/muji/h25.webp", "assets/img/muji/h26.webp"],
+    price: 380, bundle: ["P01", "P02"], set: true, preorder: "Opens 12.12",
+    spec: { Includes: "The Muji Jacket + The Muji Pants", Fabric: "100% Japanese selvedge denim", Colour: "Blue", Fit: "Straight / baggy", "Made in": "Morocco" },
+    note: "The full look: jacket and pants together, for less than buying them apart." },
   { code: "P03", name: "d' Pants",                 series: "002_Asphalt", flat: 216, worn: [155, 140, 147, 153, 211, 213, 181],
     spec: { Colour: "Indigo blue", Fit: "Balloon" },
     note: "The d' mark, bleached onto the thigh." },
@@ -109,5 +121,5 @@ const SIZE_GUIDES = {
 const DOOR = {
   a: { range: [[181, 186], [195, 210]], label: "LOOK A", keep: 15 },
   b: { range: [[243, 258]],             label: "LOOK B", keep: 11 },
-  c: { range: [[314, 314], [320, 320], [322, 322], [329, 329], [346, 346]], label: "LOOK C" }, // only the well-lit frames
+  c: { range: [[314, 314], [320, 320], [322, 322], [329, 329]], label: "LOOK C" }, // only the well-lit frames (346 dropped: too bright)
 };
