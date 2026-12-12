@@ -451,6 +451,22 @@
   else { mail.removeAttribute("href"); mail.textContent = "Email — soon"; }
 
   /* ---------------------------------------------------------
+     ABOUT FILM — plays only while on screen, muted by default
+     --------------------------------------------------------- */
+  const film = $("#about-video"), sound = $("#about-sound");
+  if (film) {
+    new IntersectionObserver(es => es.forEach(e => {
+      if (e.isIntersecting) film.play().catch(() => {}); else film.pause();
+    }), { threshold: .35 }).observe(film);
+    sound.addEventListener("click", () => {
+      film.muted = !film.muted;
+      sound.setAttribute("aria-pressed", String(!film.muted));
+      sound.textContent = film.muted ? "Sound off" : "Sound on";
+      if (film.paused) film.play().catch(() => {});
+    });
+  }
+
+  /* ---------------------------------------------------------
      REVEALS + ACTIVE NAV
      --------------------------------------------------------- */
   $$(".path, .section-title, .coastal__intro, .door__text, .asphalt__intro, .pieces__intro, .miya__name, .miya__manifesto").forEach(el => el.classList.add("reveal"));
