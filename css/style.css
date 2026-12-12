@@ -382,6 +382,20 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
 .tagcard__spec dd { margin: 0; }
 
 /* =========================================================
+   VERDE — green wall, ddd stickers
+   ========================================================= */
+.verde { position: relative; min-height: 100vh; min-height: 100svh; background: #2f6b3c; color: var(--cream); padding: calc(var(--bar-h) + 50px) var(--gutter) 80px; overflow: hidden; }
+.verde .path { color: rgba(242, 236, 220, .65); }
+.verde .path b { color: var(--cream); }
+.verde__head { position: relative; z-index: 2; pointer-events: none; }
+.verde .section-title { color: var(--cream); text-shadow: 0 4px 24px rgba(0, 0, 0, .25); }
+.verde__stickers { position: absolute; inset: 0; }
+.sticker { position: absolute; left: var(--x); top: var(--y); width: var(--w); height: auto; transform: rotate(var(--r)); filter: drop-shadow(0 6px 8px rgba(0, 0, 0, .35)); transition: transform .35s cubic-bezier(.3, .7, .3, 1.4), filter .35s; user-select: none; -webkit-user-drag: none; }
+.sticker--patch { border-radius: 10px; }
+.sticker:hover { transform: rotate(calc(var(--r) * -.4)) scale(1.08); filter: drop-shadow(0 14px 16px rgba(0, 0, 0, .4)); z-index: 1; }
+@media (max-width: 700px) { .sticker { width: calc(var(--w) * 1.6); } }
+
+/* =========================================================
    MIYA
    ========================================================= */
 .miya { background: var(--cream); color: var(--raw); padding: calc(var(--bar-h) + 50px) var(--gutter) 90px; display: grid; grid-template-columns: 1.2fr 1fr; gap: 6vw; align-items: center; overflow: hidden; }

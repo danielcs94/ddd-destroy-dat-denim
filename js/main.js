@@ -245,6 +245,27 @@
   }
 
   /* ---------------------------------------------------------
+     VERDE — ddd stickers scattered over the green wall
+     (seeded, so every visit gets the same wall)
+     --------------------------------------------------------- */
+  const wall = $("#verde-stickers");
+  if (wall) {
+    let seed = 1212;
+    const rnd = () => (seed = seed * 16807 % 2147483647) / 2147483647;
+    const cols = 4, rows = 4, html = [];
+    for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) {
+      if (r === 0 && c < 2) continue;                      // keep the title clear
+      const patch = (r + c) % 3 === 1;
+      const w = 12 + rnd() * 7;                            // % of the wall width
+      const x = (c + .1 + rnd() * .35) * (100 / cols);
+      const y = (r + .1 + rnd() * .3) * (100 / rows);
+      const rot = (rnd() * 36 - 18).toFixed(1);
+      html.push(`<img class="sticker${patch ? " sticker--patch" : ""}" src="assets/img/verde/ddd-${patch ? "patch" : "cut"}.webp" alt="" loading="lazy" decoding="async" draggable="false" style="--x:${x.toFixed(1)}%;--y:${y.toFixed(1)}%;--w:${w.toFixed(1)}%;--r:${rot}deg">`);
+    }
+    wall.innerHTML = html.join("");
+  }
+
+  /* ---------------------------------------------------------
      THE DOOR — stop-motion scrubbed by scroll
      --------------------------------------------------------- */
   const door = $("#doorway"), doorImg = $("#door-img");
@@ -480,7 +501,7 @@
   const navIO = new IntersectionObserver(es => es.forEach(e => {
     if (e.isIntersecting) navLinks.forEach(a => a.classList.toggle("is-active", a.getAttribute("href") === `#${e.target.id}`));
   }), { rootMargin: "-45% 0px -50% 0px" });
-  ["coastal", "doorway", "asphalt", "pieces", "about"].forEach(id => navIO.observe(document.getElementById(id)));
+  ["coastal", "verde", "doorway", "asphalt", "pieces", "about"].forEach(id => navIO.observe(document.getElementById(id)));
 
   /* ---------------------------------------------------------
      SCROLL / RESIZE LOOP

@@ -24,8 +24,8 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,300..900&family=IBM+Plex+Mono:wght@400;500&family=Sedgwick+Ave&family=UnifrakturMaguntia&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="css/style.css?v=202612121150">
-  <link rel="stylesheet" href="css/shop.css?v=202612121150">
+  <link rel="stylesheet" href="css/style.css?v=202612121154">
+  <link rel="stylesheet" href="css/shop.css?v=202612121154">
   <link rel="preload" as="image" imagesrcset="assets/gate/denim-1400.webp 1400w, assets/gate/denim-2800.webp 2800w" imagesizes="100vw">
 </head>
 <body class="is-gated">
@@ -55,6 +55,7 @@
     <nav class="bar__nav mono" aria-label="Main">
       <a href="#pieces">Pieces</a>
       <a href="#coastal">001_Gallery</a>
+      <a href="#verde">Verde</a>
       <a href="#doorway">The_Door</a>
       <a href="#asphalt" hidden>002_Asphalt</a>
       <a href="#about">About</a>
@@ -128,11 +129,20 @@
       </div>
     </section>
 
+    <!-- ============ VERDE — green wall covered in ddd stickers ============ -->
+    <section id="verde" class="verde" aria-labelledby="verde-title">
+      <div class="verde__stickers" id="verde-stickers" aria-hidden="true"><!-- filled by JS --></div>
+      <div class="verde__head">
+        <p class="path mono">03_Destroy_Dat_Denim / <b>Verde</b> /</p>
+        <h2 id="verde-title" class="section-title">Verde</h2>
+      </div>
+    </section>
+
     <!-- ============ THE DOOR — scroll-scrubbed stop-motion ============ -->
     <section id="doorway" class="door" aria-labelledby="door-title">
       <div class="door__pin">
         <div class="door__info">
-          <p class="path mono">03_Destroy_Dat_Denim / <b>The_Door</b> /</p>
+          <p class="path mono">04_Destroy_Dat_Denim / <b>The_Door</b> /</p>
           <h2 id="door-title" class="section-title">The Door</h2>
           <p class="door__text">One orange doorway in Madrid. Three looks. Frames from the shoot, played back in order — scroll to move.</p>
           <ol class="door__looks mono" id="door-looks">
@@ -157,7 +167,7 @@
     <!-- ============ ARCHIVE 002 — ASPHALT (draggable flash-photo pile) ============ -->
     <section id="asphalt" class="asphalt" aria-labelledby="asphalt-title" hidden><!-- Asphalt: hidden for now -->
       <div class="asphalt__head">
-        <p class="path mono">04_Destroy_Dat_Denim / <b>ARCHIVE_002_Asphalt</b> /</p>
+        <p class="path mono">05_Destroy_Dat_Denim / <b>ARCHIVE_002_Asphalt</b> /</p>
         <h2 id="asphalt-title" class="section-title">Asphalt<sup class="mono">002</sup></h2>
         <p class="asphalt__intro">Madrid, after dark. Flash on, graffiti doors, wet pavement.<span class="only-fine"> The prints are on the table — <b>drag them around</b>, click one to open it.</span></p>
         <button class="asphalt__shuffle mono only-fine" id="shuffle" type="button">↻ RESHUFFLE</button>
@@ -168,7 +178,7 @@
     <!-- ============ ABOUT — DDD ============ -->
     <section id="about" class="miya" aria-labelledby="about-title">
       <div class="miya__inner">
-        <p class="path mono">05 / <b>About</b> /</p>
+        <p class="path mono">06 / <b>About</b> /</p>
         <h2 id="about-title" class="miya__name about__name" aria-label="Destroy Dat Denim"><span class="gothic">d</span>ESTROY<br><span class="gothic">d</span>AT<br><span class="gothic">d</span>ENIM</h2>
         <p class="miya__role mono">Denim label · Madrid</p>
         <div class="miya__manifesto">
@@ -246,9 +256,9 @@
     </article>
   </div>
 
-  <script src="js/data.js?v=202612121150"></script>
-  <script src="js/main.js?v=202612121150"></script>
-  <script src="js/shop-config.js?v=202612121150"></script>
-  <script src="js/shop.js?v=202612121150"></script>
+  <script src="js/data.js?v=202612121154"></script>
+  <script src="js/main.js?v=202612121154"></script>
+  <script src="js/shop-config.js?v=202612121154"></script>
+  <script src="js/shop.js?v=202612121154"></script>
 </body>
 </html>
