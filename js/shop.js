@@ -117,7 +117,7 @@
     $("[data-bag-lines]", panel).innerHTML = clean.length ? clean.map(l => {
       const { product: p, variant: v } = bySku.get(l.sku);
       const piece = (typeof PIECES !== "undefined" ? PIECES : []).find(x => x.code === p.code);
-      const img = piece ? `assets/thumb/${piece.flat}.webp` : "";
+      const img = piece ? (piece.cover || `assets/thumb/${piece.flat}.webp`) : "";
       return `<li class="bag__line${v.available ? "" : " is-out"}">
         <div class="bag__img">${img ? `<img src="${img}" alt="" loading="lazy">` : ""}</div>
         <div class="bag__info">
