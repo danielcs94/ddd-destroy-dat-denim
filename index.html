@@ -24,8 +24,8 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,300..900&family=IBM+Plex+Mono:wght@400;500&family=Sedgwick+Ave&family=UnifrakturMaguntia&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="css/style.css?v=202612222042">
-  <link rel="stylesheet" href="css/shop.css?v=202612222042">
+  <link rel="stylesheet" href="css/style.css?v=202612222049">
+  <link rel="stylesheet" href="css/shop.css?v=202612222049">
   <link rel="preload" as="image" imagesrcset="assets/gate/denim-1400.webp 1400w, assets/gate/denim-2800.webp 2800w" imagesizes="100vw">
 </head>
 <body class="is-gated">
@@ -192,15 +192,6 @@
       <div class="asphalt__table" id="asphalt-table"><!-- filled by JS --></div>
     </section>
 
-    <!-- ============ POCKET — one photo, full height ============ -->
-    <section class="pocket" aria-label="Worn until it says something">
-      <p class="pocket__line">Worn until it says something.</p>
-      <figure class="pocket__photo">
-        <img src="assets/img/peugeot.webp" srcset="assets/img/peugeot-800.webp 800w, assets/img/peugeot.webp 1400w" sizes="(max-width: 700px) 100vw, 62vh" alt="Raw denim jacket and jeans with ddd stitched on the back pocket, next to an old Peugeot moped at night" width="1400" height="2256" loading="lazy" decoding="async">
-        <figcaption class="mono">IMG_1832 / Back pocket</figcaption>
-      </figure>
-    </section>
-
     <!-- ============ ABOUT — DDD ============ -->
     <section id="about" class="miya" aria-labelledby="about-title">
       <div class="miya__inner">
@@ -217,10 +208,16 @@
         <p class="about__credit mono">Started by Miya Tali and Riad Erramdani in Madrid.</p>
         <a class="miya__portfolio mono" id="about-ig" href="https://instagram.com/destroydatdenim" target="_blank" rel="noopener">→ @destroydatdenim on Instagram</a>
       </div>
-      <figure class="about__film">
-        <video id="about-video" src="assets/video/ddd-film.mp4" poster="assets/video/ddd-film-poster.webp" muted loop playsinline preload="none" width="832" height="464" aria-label="The Muji Set, worn"></video>
-        <figcaption class="mono"><span>FILM_01 — The Muji Set</span><button type="button" class="about__sound" id="about-sound" aria-pressed="false">Sound off</button></figcaption>
-      </figure>
+      <div class="about__media">
+        <figure class="about__print">
+          <img src="assets/img/peugeot-800.webp" alt="Raw denim jacket and jeans with ddd stitched on the back pocket, next to an old Peugeot moped at night" width="800" height="1289" loading="lazy" decoding="async">
+          <figcaption class="mono">IMG_1832 / Back pocket</figcaption>
+        </figure>
+        <figure class="about__film">
+          <video id="about-video" src="assets/video/ddd-film.mp4" poster="assets/video/ddd-film-poster.webp" muted loop playsinline preload="none" width="832" height="464" aria-label="The Muji Set, worn"></video>
+          <figcaption class="mono"><span>FILM_01 — The Muji Set</span><button type="button" class="about__sound" id="about-sound" aria-pressed="false">Sound off</button></figcaption>
+        </figure>
+      </div>
     </section>
 
   </main>
@@ -282,9 +279,9 @@
     </article>
   </div>
 
-  <script src="js/data.js?v=202612222042"></script>
-  <script src="js/main.js?v=202612222042"></script>
-  <script src="js/shop-config.js?v=202612222042"></script>
-  <script src="js/shop.js?v=202612222042"></script>
+  <script src="js/data.js?v=202612222049"></script>
+  <script src="js/main.js?v=202612222049"></script>
+  <script src="js/shop-config.js?v=202612222049"></script>
+  <script src="js/shop.js?v=202612222049"></script>
 </body>
 </html>
