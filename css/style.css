@@ -497,3 +497,15 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
 .verde__ctrl button:hover { border-bottom-color: var(--cream); }
 .verde__ctrl button:disabled { opacity: .35; cursor: default; }
 @media (max-width: 700px) { .verde__slide img { height: min(56vh, 440px); } }
+
+/* Pocket — full-height photo between The Door and About */
+.pocket { display: grid; grid-template-columns: 1fr auto; align-items: end; gap: var(--gutter); background: #0d0908; color: var(--cream); overflow: hidden; }
+.pocket__line { margin: 0; padding: 0 0 48px var(--gutter); max-width: 9em; font-weight: 800; font-variation-settings: "wdth" 75; font-size: clamp(40px, 6.4vw, 104px); line-height: .95; letter-spacing: -.02em; }
+.pocket__photo { position: relative; margin: 0; }
+.pocket__photo img { display: block; height: 100vh; height: 100svh; min-height: 560px; width: auto; max-width: 62vw; object-fit: cover; object-position: 70% 50%; }
+.pocket__photo figcaption { position: absolute; left: 12px; bottom: 12px; padding: 4px 8px; font-size: 11px; background: rgba(13, 9, 8, .7); }
+@media (max-width: 700px) {
+  .pocket { grid-template-columns: 1fr; gap: 0; }
+  .pocket__line { padding: 56px var(--gutter) 28px; font-size: 13vw; }
+  .pocket__photo img { width: 100%; max-width: none; height: auto; min-height: 0; }
+}
