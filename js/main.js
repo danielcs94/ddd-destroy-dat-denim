@@ -266,6 +266,60 @@
   }
 
   /* ---------------------------------------------------------
+     VERDE — plant shoot carousel (swipe / drag / arrows / keys)
+     --------------------------------------------------------- */
+  const reel = $("#verde-track");
+  if (reel) {
+    const slides = [...reel.children];
+    const count = $("#verde-count");
+    const [prev, next] = document.querySelectorAll("[data-reel]");
+    const at = k => slides[k].offsetLeft - slides[0].offsetLeft; // scrollLeft that brings slide k to the start
+    const current = () => {
+      let i = 0;
+      slides.forEach((s, k) => { if (at(k) <= reel.scrollLeft + 4) i = k; });
+      return reel.scrollLeft + reel.clientWidth >= reel.scrollWidth - 4 ? slides.length - 1 : i;
+    };
+    let idx = 0, settle;
+    const paint = () => {
+      const i = idx;
+      count.textContent = `${String(i + 1).padStart(2, "0")} / ${String(slides.length).padStart(2, "0")}`;
+      prev.disabled = i === 0;
+      next.disabled = i === slides.length - 1;
+    };
+    const go = d => {
+      const i = idx = Math.max(0, Math.min(slides.length - 1, idx + d));
+      paint();
+      reel.scrollTo({ left: at(i), behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+    };
+    prev.addEventListener("click", () => go(-1));
+    next.addEventListener("click", () => go(1));
+    reel.addEventListener("keydown", e => {
+      if (e.key === "ArrowRight") { e.preventDefault(); go(1); }
+      if (e.key === "ArrowLeft") { e.preventDefault(); go(-1); }
+    });
+    // after any scroll (swipe, drag, trackpad, arrows) settles, read where we really are
+    reel.addEventListener("scroll", () => { clearTimeout(settle); settle = setTimeout(() => { idx = current(); paint(); }, 140); }, { passive: true });
+    // mouse drag (touch already swipes natively)
+    let startX = 0, startLeft = 0, dragging = false, moved = false;
+    reel.addEventListener("pointerdown", e => {
+      if (e.pointerType !== "mouse") return;
+      dragging = true; moved = false; startX = e.clientX; startLeft = reel.scrollLeft;
+    });
+    addEventListener("pointermove", e => {
+      if (!dragging) return;
+      const dx = e.clientX - startX;
+      if (Math.abs(dx) > 4) { moved = true; reel.classList.add("is-drag"); }
+      reel.scrollLeft = startLeft - dx;
+    });
+    addEventListener("pointerup", () => {
+      if (!dragging) return;
+      dragging = false;
+      if (moved) { const left = reel.scrollLeft; reel.classList.remove("is-drag"); reel.scrollLeft = left; idx = current(); go(0); }
+    });
+    paint();
+  }
+
+  /* ---------------------------------------------------------
      THE DOOR — stop-motion scrubbed by scroll
      --------------------------------------------------------- */
   const door = $("#doorway"), doorImg = $("#door-img");
