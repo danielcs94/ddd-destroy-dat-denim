@@ -496,4 +496,4 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
 .verde__ctrl button { background: none; border: 0; padding: 6px 0; color: var(--cream); font: inherit; letter-spacing: inherit; cursor: pointer; border-bottom: 1px solid rgba(242, 236, 220, .4); }
 .verde__ctrl button:hover { border-bottom-color: var(--cream); }
 .verde__ctrl button:disabled { opacity: .35; cursor: default; }
-@media (max-width: 700px) { .verde__slide img { height: min(56vh, 440px); } .verde__slide img[width="1600"] { height: auto; width: 84vw; } }
+@media (max-width: 700px) { .verde__slide img { height: min(56vh, 440px); } }

@@ -287,7 +287,11 @@
       next.disabled = i === slides.length - 1;
     };
     const go = d => {
-      const i = idx = Math.max(0, Math.min(slides.length - 1, idx + d));
+      // the last photos share one scroll position: going back, skip to the first one that really moves
+      const max = reel.scrollWidth - reel.clientWidth;
+      let i = Math.max(0, Math.min(slides.length - 1, idx + d));
+      while (d < 0 && i > 0 && at(i) >= max - 4) i--;
+      idx = i;
       paint();
       reel.scrollTo({ left: at(i), behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
     };
