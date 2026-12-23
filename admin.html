@@ -39,12 +39,13 @@
     .order summary { display: grid; grid-template-columns: 90px 1fr auto auto; gap: 16px; align-items: center; padding: 14px 16px; cursor: pointer; list-style: none; }
     .order summary::-webkit-details-marker { display: none; }
     .order .body { padding: 0 16px 16px; display: grid; grid-template-columns: 1fr 1fr; gap: 24px; }
-    @media (max-width: 720px) { .order summary { grid-template-columns: 70px 1fr auto; } .order summary .date { display: none; } .order .body { grid-template-columns: 1fr; } }
+    @media (max-width: 720px) { .order summary { grid-template-columns: auto 1fr; gap: 6px 12px; } .order summary > :nth-child(2) { grid-column: 1 / -1; grid-row: 2; } .order summary > :last-child { text-align: right; } .order summary .date { display: none; } header { flex-wrap: wrap; } .order .body { grid-template-columns: 1fr; } }
     .pill { display: inline-block; padding: 2px 8px; border: 1px solid currentColor; font-size: 11px; letter-spacing: .06em; text-transform: uppercase; }
     .pill.todo { color: var(--rust); }
     .pill.done { color: var(--ok); }
     .pill.wait { color: var(--muted); }
-    .ship { display: grid; grid-template-columns: 1fr 1fr auto; gap: 8px; margin-top: 10px; }
+    .ship { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 10px; }
+    .ship button { grid-column: 1 / -1; }
     @media (max-width: 720px) { .ship { grid-template-columns: 1fr; } }
     table { width: 100%; border-collapse: collapse; }
     td, th { text-align: left; padding: 8px 6px; border-bottom: 1px solid var(--line); vertical-align: middle; }
@@ -77,7 +78,7 @@
     async function api(path, opts = {}) {
       const res = await fetch(`${SHOP.api}${path}`, { ...opts, headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` } });
       const data = await res.json().catch(() => ({}));
-      if (res.status === 401) { logout(); throw new Error("Token incorrecto"); }
+      if (res.status === 401) { logout(); throw new Error("Esa clave no es correcta"); }
       if (!res.ok) throw new Error(data.message || data.error || `Error ${res.status}`);
       return data;
     }
@@ -92,8 +93,8 @@
       }
       app.innerHTML = `<form class="login" id="login">
         <h1>Panel DDD</h1>
-        <p class="muted">Introduce el ADMIN_TOKEN. Se guarda solo mientras esta pestaña esté abierta.</p>
-        <input type="password" name="t" placeholder="ADMIN_TOKEN" autocomplete="current-password" required>
+        <p class="muted">Aquí ves los pedidos y marcas los envíos. Pega la clave del panel; se guarda solo mientras esta pestaña esté abierta.</p>
+        <input type="password" name="t" placeholder="Clave del panel" aria-label="Clave del panel" autocomplete="current-password" required>
         <button class="primary">Entrar</button>
         <p class="msg">${esc(msg)}</p></form>`;
       document.getElementById("login").addEventListener("submit", async e => {
@@ -172,8 +173,8 @@
             ${o.status === "paid" ? (o.fulfillment === "shipped"
               ? `<p>Enviado ${o.shipped_at ? date(o.shipped_at) : ""}${o.carrier ? ` · ${esc(o.carrier)}` : ""}${o.tracking ? ` · ${esc(o.tracking)}` : ""}</p>`
               : `<form class="ship" data-id="${esc(o.id)}">
-                   <input name="carrier" placeholder="Transportista (Correos, SEUR…)">
-                   <input name="tracking" placeholder="Nº de seguimiento">
+                   <input name="carrier" placeholder="Transportista" aria-label="Transportista">
+                   <input name="tracking" placeholder="Nº de seguimiento" aria-label="Número de seguimiento">
                    <button class="primary">Marcar enviado</button>
                  </form><p class="msg"></p>`) : ""}
           </div>
