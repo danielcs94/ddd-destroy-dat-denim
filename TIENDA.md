@@ -35,7 +35,7 @@ web (GitHub Pages) ── /api/products ──▶ Worker ──▶ D1 (productos
 | `api/migrations/` | Tablas de la base de datos |
 | `api/seed.sql` | Productos iniciales (⚠️ precios y stock provisionales). **Solo para el primer arranque: reinicia el stock.** |
 | `api/wrangler.jsonc` | URL de la web, envíos, emails, cron |
-| `api/test/flow.mjs` | 26 pruebas automáticas con un Stripe simulado (`npm test`) |
+| `api/test/flow.mjs` | 53 pruebas automáticas con Stripe y Resend simulados (`npm test`) |
 | `js/shop-config.js` | Interruptor de la tienda, plazo de envío, días de devolución |
 | `js/data.js` | Textos y fotos de cada prenda, **guías de tallas** (`SIZE_GUIDES`), email e Instagram (`CONFIG`) |
 | `js/shop.js`, `css/shop.css` | Bolsa, tallas, ficha de compra |
@@ -118,7 +118,8 @@ Eso deja cambiado el `CNAME`, la URL de la API, la configuración del Worker, el
 
 - **Llega un pedido:** aviso de Stripe (y de Resend si está activo). En `admin.html` → Pedidos → *Por enviar* está la dirección.
 - **Lo envía:** pone el transportista y el seguimiento → *Marcar enviado*. Si los emails están activos, el cliente recibe el aviso.
-- **Devolución:** el reembolso se hace en el panel de Stripe. Si la prenda vuelve, se suma al stock en *Productos y stock*.
+- **Devolución o cancelación:** el cliente la pide en `devolucion.html` (nº de pedido + email) y sale en `admin.html` → *Devoluciones*. Ahí mismo se reembolsa, entero o una parte, y se suma al stock. Los reembolsos hechos en Stripe también llegan al panel (cron, 15 min).
+- **Correos** (necesitan `RESEND_API_KEY`): pedido, envío, devolución solicitada y reembolso. Si uno falla, el cron lo reintenta; `admin.html` avisa y tiene un botón de prueba.
 - **Nuevo drop:** añadir las prendas a `PIECES` (`js/data.js`) y los productos y tallas en la base de datos (con `admin.html` para tallas y precio, o una línea en `seed.sql` ejecutada con `wrangler d1 execute`).
 
 ## Probar en local

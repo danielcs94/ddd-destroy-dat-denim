@@ -316,7 +316,7 @@
       <details class="info__item">
         <summary class="mono">Shipping &amp; returns</summary>
         <p>Spain ${fmt(z.ES.cents)}${z.ISL ? ` · Canary Is., Ceuta &amp; Melilla ${fmt(z.ISL.cents)}` : ""} · EU ${fmt(z.EU.cents)}.${free} Delivery in ${esc(SHOP.dispatch || "a few days")}.</p>
-        <p>${SHOP.returnsDays || 14}-day returns. <a href="legal.html#envios">Full policy</a></p>
+        <p>${SHOP.returnsDays || 14}-day returns. <a href="devolucion.html">Return or cancel an order</a> · <a href="legal.html#envios">Full policy</a></p>
       </details>`;
     return wrap;
   }

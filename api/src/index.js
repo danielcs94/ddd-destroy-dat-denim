@@ -6,14 +6,20 @@
      POST /api/checkout              { items:[{sku,qty}], zone:"ES"|"EU" } → { url }
      POST /api/webhook               Stripe events (signature checked)
      GET  /api/order?session_id=     status for the thank-you page
+     POST /api/return                { number, email, reason } → buyer asks to return / cancel (devolucion.html)
    Admin (Authorization: Bearer ADMIN_TOKEN) — used by admin.html
      GET  /api/admin/orders?status=paid|pending|all
      POST /api/admin/ship            { id, carrier, tracking }  → marks shipped, emails buyer
      GET  /api/admin/catalog         all products + sizes + real stock
-     POST /api/admin/stock           { sku, stock }
+     POST /api/admin/stock           { sku, stock, was? }       → was = the number on screen, so a sale in between is not lost
      POST /api/admin/product         { code, price_cents?, active?, name? }
      POST /api/admin/variant         { code, size, stock }      → adds a size
-   Cron (every 15 min): reconciles checkouts whose webhook never arrived.
+     POST /api/admin/refund          { id, amount_cents, refunded_cents, restock } → refunds through Stripe
+     POST /api/admin/restock         { id }                     → items back to stock (once)
+     POST /api/admin/return-close    { id }                     → closes a return without refunding
+     POST /api/admin/test-email      {}                         → test email to SHOP_EMAIL
+   Cron (every 15 min): reconciles checkouts whose webhook never arrived,
+   picks up refunds made in the Stripe dashboard, retries failed emails.
    Prices always come from D1, never from the browser.
    ========================================================= */
 
@@ -35,6 +41,11 @@ export default {
         case "POST /api/checkout":       res = await checkout(req, env); break;
         case "POST /api/webhook":        return await webhook(req, env); // server to server, no CORS
         case "GET /api/order":           res = await order(url, env); break;
+        case "POST /api/return":         res = await requestReturn(req, env); break;
+        case "POST /api/admin/refund":   res = await admin(req, env, () => adminRefund(req, env)); break;
+        case "POST /api/admin/restock":  res = await admin(req, env, () => adminRestock(req, env)); break;
+        case "POST /api/admin/return-close": res = await admin(req, env, () => adminReturnClose(req, env)); break;
+        case "POST /api/admin/test-email": res = await admin(req, env, () => adminTestEmail(env)); break;
         case "GET /api/admin/orders":    res = await admin(req, env, () => adminOrders(url, env)); break;
         case "POST /api/admin/ship":     res = await admin(req, env, () => adminShip(req, env)); break;
         case "GET /api/admin/catalog":   res = await admin(req, env, () => adminCatalog(env)); break;
@@ -46,7 +57,7 @@ export default {
           stripe: env.STRIPE_SECRET_KEY ? (/^(sk|rk)_live_/.test(env.STRIPE_SECRET_KEY) ? "live" : "test") : false,
           webhook: !!env.STRIPE_WEBHOOK_SECRET,
           admin: !!env.ADMIN_TOKEN && env.ADMIN_TOKEN.length >= 16,
-          email: !!(env.RESEND_API_KEY && env.MAIL_FROM),
+          email: emailOn(env),
           site: env.SITE_URL,
         }); break;
         default:                         res = json({ error: "not_found" }, 404);
@@ -61,7 +72,11 @@ export default {
   },
 
   async scheduled(_event, env, ctx) {
-    ctx.waitUntil(reconcile(env));
+    ctx.waitUntil((async () => {
+      for (const job of [reconcile, syncRefunds, retryEmails]) {
+        try { await job(env); } catch (err) { console.error(job.name, err.message); }
+      }
+    })());
   },
 };
 
@@ -298,7 +313,7 @@ async function stripe(env, method, path, params, idempotencyKey) {
   const data = await res.json();
   if (!res.ok) {
     console.error("stripe", res.status, data.error && data.error.message);
-    throw fail(502, "stripe_error", "Payment provider error");
+    throw Object.assign(fail(502, "stripe_error", "Payment provider error"), { stripeStatus: res.status, stripeCode: data.error && data.error.code });
   }
   return data;
 }
@@ -313,16 +328,17 @@ async function markPaid(env, ord, s) {
   }
   const shipping = s.collected_information?.shipping_details || s.shipping_details || null;
   const r = await env.DB.prepare(
-    "UPDATE orders SET status = 'paid', total_cents = ?, email = ?, shipping_json = ?, updated_at = datetime('now') WHERE id = ? AND status != 'paid'"
+    "UPDATE orders SET status = 'paid', total_cents = ?, email = ?, shipping_json = ?, payment_intent = ?, updated_at = datetime('now') WHERE id = ? AND status != 'paid'"
   ).bind(
     s.amount_total ?? null,
     s.customer_details?.email ?? null,
     shipping ? JSON.stringify({ ...shipping, phone: s.customer_details?.phone ?? null }) : null,
+    typeof s.payment_intent === "string" ? s.payment_intent : (s.payment_intent?.id ?? null),
     ord.id,
   ).run();
   if (r.meta.changes !== 1) return false; // another delivery got here first
   const fresh = await env.DB.prepare("SELECT * FROM orders WHERE id = ?").bind(ord.id).first();
-  await Promise.allSettled([emailOrderToShop(env, fresh), emailOrderToBuyer(env, fresh)]);
+  await Promise.allSettled([queueEmail(env, fresh, "order_shop"), queueEmail(env, fresh, "order_buyer")]);
   return true;
 }
 
@@ -357,6 +373,9 @@ async function webhook(req, env) {
     case "checkout.session.expired":
     case "checkout.session.async_payment_failed":
       await markExpired(env, ord);
+      break;
+    case "charge.refunded": // also covered by the cron if this event is not enabled in Stripe
+      await applyRefund(env, ord, await stripeRefunded(env, s.payment_intent)); // ask Stripe: events can arrive out of order
       break;
   }
   return json({ received: true });
@@ -401,6 +420,77 @@ export async function reconcile(env) {
   return { checked: results.length, fixed };
 }
 
+/* ---------- refunds ---------- */
+// Total given back for an order, as Stripe sees it (failed and cancelled refunds don't count)
+async function stripeRefunded(env, pi) {
+  const list = await stripe(env, "GET", `refunds?payment_intent=${encodeURIComponent(pi)}&limit=100`);
+  return list.data.filter(x => x.status !== "failed" && x.status !== "canceled").reduce((t, x) => t + x.amount, 0);
+}
+// Writes the new total once, whoever gets here first (panel, webhook or cron), and emails both sides
+async function applyRefund(env, ord, total) {
+  const cur = await env.DB.prepare("SELECT * FROM orders WHERE id = ?").bind(ord.id).first();
+  if (cur.status !== "paid" || total === cur.refunded_cents) return false;
+  const full = total >= (cur.total_cents || 0);
+  const r = await env.DB.prepare(
+    `UPDATE orders SET refunded_cents = ?, refunded_at = datetime('now'), updated_at = datetime('now'),
+            return_status = CASE WHEN return_status = 'requested' AND ? THEN 'closed' ELSE return_status END
+      WHERE id = ? AND refunded_cents = ?`
+  ).bind(total, total > cur.refunded_cents ? 1 : 0, cur.id, cur.refunded_cents).run();
+  if (r.meta.changes !== 1) return false;
+  const data = { amount: total - cur.refunded_cents, total, full };
+  if (data.amount > 0) await Promise.allSettled([queueEmail(env, cur, "refund_buyer", data, total), queueEmail(env, cur, "refund_shop", data, total)]);
+  else await queueEmail(env, cur, "refund_failed_shop", data, `${cur.refunded_cents}-${total}`); // the bank sent the money back
+  return true;
+}
+async function paymentIntentOf(env, o) {
+  if (o.payment_intent) return o.payment_intent;
+  const s = await stripe(env, "GET", `checkout/sessions/${o.stripe_session}`);
+  const pi = typeof s.payment_intent === "string" ? s.payment_intent : s.payment_intent?.id;
+  if (!pi) throw fail(409, "no_payment", "Este pedido no tiene un pago que devolver");
+  await env.DB.prepare("UPDATE orders SET payment_intent = ? WHERE id = ?").bind(pi, o.id).run();
+  return pi;
+}
+// Refunds made (or failed) in the Stripe dashboard during the last 7 days
+export async function syncRefunds(env) {
+  if (!env.STRIPE_SECRET_KEY) return 0;
+  const since = Math.floor(Date.now() / 1000) - 7 * 86400;
+  const list = await stripe(env, "GET", `refunds?created[gte]=${since}&limit=100`);
+  let fixed = 0;
+  for (const pi of new Set(list.data.map(x => x.payment_intent).filter(Boolean))) {
+    const o = await env.DB.prepare("SELECT * FROM orders WHERE payment_intent = ? AND status = 'paid'").bind(pi).first();
+    if (!o) continue;
+    const seen = list.data.filter(x => x.payment_intent === pi && x.status !== "failed" && x.status !== "canceled").reduce((t, x) => t + x.amount, 0);
+    if (seen === o.refunded_cents) continue;
+    if (await applyRefund(env, o, await stripeRefunded(env, pi))) fixed++;
+  }
+  return fixed;
+}
+async function restockOrder(env, o) {
+  const r = await env.DB.prepare("UPDATE orders SET restocked = 1, updated_at = datetime('now') WHERE id = ? AND restocked = 0").bind(o.id).run();
+  if (r.meta.changes === 1) await release(env, JSON.parse(o.items_json));
+  return r.meta.changes === 1;
+}
+
+/* ---------- returns: the buyer asks from devolucion.html ---------- */
+async function requestReturn(req, env) {
+  const b = await body(req);
+  const number = int(String(b.number || "").replace(/\D/g, ""), 0);
+  const email = String(b.email || "").trim().toLowerCase();
+  const reason = String(b.reason || "").trim().slice(0, 600);
+  if (!number || !/^\S+@\S+\.\S+$/.test(email)) throw fail(400, "bad_request", "Enter your order number and the email you used to pay.");
+  const o = await env.DB.prepare("SELECT * FROM orders WHERE number = ? AND lower(email) = ? AND status = 'paid'").bind(number, email).first();
+  if (!o) throw fail(404, "not_found", "We can't find that order. Check the number and the email you used to pay.");
+  if (o.refunded_cents >= (o.total_cents || 0)) throw fail(409, "refunded", "This order has already been refunded.");
+  const r = await env.DB.prepare(
+    "UPDATE orders SET return_status = 'requested', return_reason = ?, return_at = datetime('now'), updated_at = datetime('now') WHERE id = ? AND return_status IS NULL"
+  ).bind(reason, o.id).run();
+  if (r.meta.changes === 1) {
+    const fresh = await env.DB.prepare("SELECT * FROM orders WHERE id = ?").bind(o.id).first();
+    await Promise.allSettled([queueEmail(env, fresh, "return_shop"), queueEmail(env, fresh, "return_buyer")]);
+  }
+  return json({ ok: true, ref: `#${o.number}`, shipped: o.fulfillment === "shipped", already: r.meta.changes !== 1, emailed: emailOn(env) });
+}
+
 /* ---------- thank-you page ---------- */
 async function order(url, env) {
   const sid = url.searchParams.get("session_id") || "";
@@ -415,15 +505,47 @@ async function order(url, env) {
   });
 }
 
-/* ---------- emails (optional: only if RESEND_API_KEY is set) ---------- */
-async function sendEmail(env, { to, subject, html, replyTo }) {
-  if (!env.RESEND_API_KEY || !env.MAIL_FROM || !to) return;
-  const res = await fetch("https://api.resend.com/emails", {
+/* ---------- emails (only if RESEND_API_KEY is set) ----------
+   queueEmail writes the email down and tries to send it at once; the cron retries what failed. */
+const emailOn = env => !!(env.RESEND_API_KEY && env.MAIL_FROM);
+const MAX_EMAIL_TRIES = 12;
+
+async function sendEmail(env, { to, subject, html, replyTo }, key) {
+  if (!to) throw new Error("no recipient");
+  const headers = { Authorization: `Bearer ${env.RESEND_API_KEY}`, "Content-Type": "application/json" };
+  if (key) headers["Idempotency-Key"] = key;
+  const res = await fetch(`${env.RESEND_API_BASE || "https://api.resend.com"}/emails`, { // override only for local tests
     method: "POST",
-    headers: { Authorization: `Bearer ${env.RESEND_API_KEY}`, "Content-Type": "application/json" },
+    headers,
     body: JSON.stringify({ from: env.MAIL_FROM, to: [to], subject, html, reply_to: replyTo || env.SHOP_EMAIL || undefined }),
   });
-  if (!res.ok) console.error("email", res.status, await res.text());
+  if (!res.ok) throw new Error(`${res.status} ${(await res.text()).slice(0, 200)}`);
+}
+async function queueEmail(env, o, kind, data = null, ref = "") {
+  if (!emailOn(env)) return false;
+  const key = `${o.id}:${kind}${ref !== "" ? `:${ref}` : ""}`;
+  const r = await env.DB.prepare("INSERT OR IGNORE INTO emails (key, order_id, kind, data_json) VALUES (?, ?, ?, ?)")
+    .bind(key, o.id, kind, data ? JSON.stringify(data) : null).run();
+  if (r.meta.changes !== 1) return false; // already written: sent, or waiting for the cron
+  return deliver(env, { key, order_id: o.id, kind, data_json: data ? JSON.stringify(data) : null, attempts: 0 });
+}
+async function deliver(env, row) {
+  try {
+    const o = await env.DB.prepare("SELECT * FROM orders WHERE id = ?").bind(row.order_id).first();
+    await sendEmail(env, EMAILS[row.kind](env, o, row.data_json ? JSON.parse(row.data_json) : {}), row.key);
+    await env.DB.prepare("UPDATE emails SET status = 'sent', attempts = attempts + 1, error = NULL, sent_at = datetime('now') WHERE key = ?").bind(row.key).run();
+    return true;
+  } catch (err) {
+    console.error("email", row.kind, err.message);
+    await env.DB.prepare("UPDATE emails SET attempts = attempts + 1, error = ?, status = ? WHERE key = ?")
+      .bind(err.message.slice(0, 300), row.attempts + 1 >= MAX_EMAIL_TRIES ? "failed" : "pending", row.key).run();
+    return false;
+  }
+}
+export async function retryEmails(env) {
+  if (!emailOn(env)) return;
+  const { results } = await env.DB.prepare("SELECT * FROM emails WHERE status = 'pending' AND created_at < datetime('now', '-1 minutes') ORDER BY created_at LIMIT 10").all();
+  for (const row of results) await deliver(env, row);
 }
 
 function emailShell(title, inner) {
@@ -448,31 +570,72 @@ function addressBlock(o) {
   const a = s.address || {};
   return `<p style="font-size:14px;line-height:1.5">${escHtml(s.name)}<br>${escHtml(a.line1)}${a.line2 ? `<br>${escHtml(a.line2)}` : ""}<br>${escHtml(a.postal_code)} ${escHtml(a.city)}${a.state ? `, ${escHtml(a.state)}` : ""}<br>${escHtml(a.country)}${s.phone ? `<br>${escHtml(s.phone)}` : ""}</p>`;
 }
-const emailOrderToShop = (env, o) => sendEmail(env, {
+const P = t => `<p style="font-size:15px;line-height:1.5">${t}</p>`;
+const returnUrl = env => `${(env.SITE_URL || "").replace(/\/+$/, "")}/devolucion.html`;
+const panelLink = env => `<p style="font-size:13px;color:#8c8a80">Gestiónalo en el <a style="color:#ede3cc" href="${(env.SITE_URL || "").replace(/\/+$/, "")}/admin.html">panel</a>.</p>`;
+
+const EMAILS = {
+order_shop: (env, o) => ({
   to: env.SHOP_EMAIL,
   subject: `Nuevo pedido #${o.number} — ${money(o.total_cents)}`,
   html: emailShell(`Pedido #${o.number}`, `${itemsTable(o)}${zoneMismatch(o) ? `<p style="font-size:14px;color:#e8a33d"><b>Ojo:</b> la dirección es de Canarias, Ceuta o Melilla pero pagó el envío de 5 € (península). Faltan 10 € de envío.</p>` : ""}<h2 style="font-size:14px;margin:24px 0 8px">ENVIAR A</h2>${addressBlock(o)}
-    <p style="font-size:14px">${escHtml(o.email)}</p><p style="font-size:13px;color:#8c8a80">Márcalo como enviado en el panel (admin.html) cuando lo mandes.</p>`),
+    <p style="font-size:14px">${escHtml(o.email)}</p>${panelLink(env)}`),
   replyTo: o.email,
-});
-const emailOrderToBuyer = (env, o) => sendEmail(env, {
+}),
+order_buyer: (env, o) => ({
   to: o.email,
   subject: `DDD — order #${o.number} confirmed`,
-  html: emailShell("Thank you", `<p style="font-size:15px;line-height:1.5">Your order #${o.number} is confirmed. We'll email you again when it ships.</p>${itemsTable(o)}<h2 style="font-size:14px;margin:24px 0 8px">SHIPPING TO</h2>${addressBlock(o)}`),
-});
-const emailShipped = (env, o) => sendEmail(env, {
+  html: emailShell("Thank you", `<p style="font-size:15px;line-height:1.5">Your order #${o.number} is confirmed. We'll email you again when it ships.</p>${itemsTable(o)}<h2 style="font-size:14px;margin:24px 0 8px">SHIPPING TO</h2>${addressBlock(o)}
+    <p style="font-size:13px;color:#8c8a80">Changed your mind? <a style="color:#ede3cc" href="${returnUrl(env)}">Return or cancel your order</a>.</p>`),
+}),
+shipped: (env, o) => ({
   to: o.email,
   subject: `DDD — order #${o.number} is on its way`,
   html: emailShell("On its way", `<p style="font-size:15px;line-height:1.5">Your order #${o.number} has shipped${o.carrier ? ` with ${escHtml(o.carrier)}` : ""}.</p>
-    ${o.tracking ? `<p style="font-size:15px">Tracking: <b>${escHtml(o.tracking)}</b></p>` : ""}${itemsTable(o)}`),
-});
+    ${o.tracking ? `<p style="font-size:15px">Tracking: <b>${escHtml(o.tracking)}</b></p>` : ""}${itemsTable(o)}
+    <p style="font-size:13px;color:#8c8a80">You have 14 days from delivery to return it. <a style="color:#ede3cc" href="${returnUrl(env)}">Start a return</a>.</p>`),
+}),
+refund_buyer: (env, o, d) => ({
+  to: o.email,
+  subject: `DDD — refund for order #${o.number}`,
+  html: emailShell("Refund on its way", `${P(`We've refunded <b>${money(d.amount)}</b> of your order #${o.number} to the payment method you used.`)}${P("Banks usually take 5 to 10 days to show it.")}`),
+}),
+refund_shop: (env, o, d) => ({
+  to: env.SHOP_EMAIL,
+  subject: `Reembolso del pedido #${o.number} — ${money(d.amount)}`,
+  html: emailShell(`Reembolso #${o.number}`, `${P(`Se han devuelto <b>${money(d.amount)}</b> a ${escHtml(o.email)}${d.full ? " (pedido completo)." : `. Total devuelto: ${money(d.total)} de ${money(o.total_cents)}.`}`)}${o.fulfillment !== "shipped" && d.full ? P("<b>No lo envíes:</b> este pedido aún no había salido.") : ""}${itemsTable(o)}${panelLink(env)}`),
+  replyTo: o.email,
+}),
+refund_failed_shop: (env, o, d) => ({
+  to: env.SHOP_EMAIL,
+  subject: `⚠ Ha fallado un reembolso del pedido #${o.number}`,
+  html: emailShell(`Reembolso fallido #${o.number}`, `${P(`El banco del cliente ha rechazado ${money(-d.amount)}. Mira el pago en Stripe y habla con el cliente (${escHtml(o.email)}).`)}${panelLink(env)}`),
+  replyTo: o.email,
+}),
+return_shop: (env, o) => ({
+  to: env.SHOP_EMAIL,
+  subject: `${o.fulfillment === "shipped" ? "Devolución" : "Cancelación"} solicitada — pedido #${o.number}`,
+  html: emailShell(`${o.fulfillment === "shipped" ? "Devolución" : "Cancelación"} #${o.number}`, `${P(o.fulfillment === "shipped" ? "El cliente quiere devolver este pedido. Mándale la etiqueta o recogida (la devolución la paga la marca) y reembólsalo cuando llegue: el plazo máximo son 14 días." : "El cliente quiere cancelar este pedido antes de que salga. <b>No lo envíes</b> y reembólsalo.")}
+    ${o.return_reason ? P(`Motivo: ${escHtml(o.return_reason)}`) : ""}${itemsTable(o)}${P(escHtml(o.email))}${panelLink(env)}`),
+  replyTo: o.email,
+}),
+return_buyer: (env, o) => ({
+  to: o.email,
+  subject: `DDD — we got your request for order #${o.number}`,
+  html: emailShell(o.fulfillment === "shipped" ? "Return requested" : "Cancellation requested", `${P(`We received your request for order #${o.number} on ${escHtml(o.return_at)} UTC.`)}
+    ${o.fulfillment === "shipped" ? `${P("Returns are free. We'll write to you with how to send it back. Keep the piece unworn, with its tags.")}${env.RETURN_ADDRESS ? P(`Return address:<br>${escHtml(env.RETURN_ADDRESS)}`) : ""}` : P("It hasn't shipped yet, so there's nothing to send back.")}
+    ${P("You'll get another email when we refund you, within 14 days.")}${itemsTable(o)}`),
+}),
+};
 
 /* ---------- admin ---------- */
 async function adminOrders(url, env) {
   const status = url.searchParams.get("status") || "paid";
   const where = status === "all" ? "status != 'cancelled'" : "status = ?";
   const stmt = env.DB.prepare(
-    `SELECT id, number, status, fulfillment, carrier, tracking, shipped_at, email, items_json, subtotal_cents, total_cents, shipping_json, zone, created_at
+    `SELECT id, number, status, fulfillment, carrier, tracking, shipped_at, email, items_json, subtotal_cents, total_cents, shipping_json, zone, created_at,
+            refunded_cents, refunded_at, restocked, return_status, return_reason, return_at,
+            (SELECT COUNT(*) FROM emails e WHERE e.order_id = orders.id AND e.status != 'sent' AND e.attempts > 0) AS emails_failing
        FROM orders WHERE ${where} ORDER BY created_at DESC LIMIT 200`
   );
   const { results } = await (status === "all" ? stmt : stmt.bind(status)).all();
@@ -487,13 +650,62 @@ async function adminShip(req, env) {
   const o = await env.DB.prepare("SELECT * FROM orders WHERE id = ?").bind(String(b.id || "")).first();
   if (!o) throw fail(404, "not_found", "Unknown order");
   if (o.status !== "paid") throw fail(409, "not_paid", "Only paid orders can be shipped");
+  if (o.refunded_cents > 0 && o.refunded_cents >= (o.total_cents || 0)) throw fail(409, "refunded", "Este pedido está reembolsado: no lo envíes");
   const carrier = String(b.carrier || "").slice(0, 60), tracking = String(b.tracking || "").slice(0, 120);
   await env.DB.prepare(
     "UPDATE orders SET fulfillment = 'shipped', carrier = ?, tracking = ?, shipped_at = datetime('now'), updated_at = datetime('now') WHERE id = ?"
   ).bind(carrier, tracking, o.id).run();
   const first = o.fulfillment !== "shipped";
-  if (first) await emailShipped(env, await env.DB.prepare("SELECT * FROM orders WHERE id = ?").bind(o.id).first());
-  return json({ ok: true, emailed: !!env.RESEND_API_KEY && first });
+  const emailed = first ? await queueEmail(env, o, "shipped") : false;
+  return json({ ok: true, emailed });
+}
+
+async function paidOrder(b, env) {
+  const o = await env.DB.prepare("SELECT * FROM orders WHERE id = ?").bind(String(b.id || "")).first();
+  if (!o) throw fail(404, "not_found", "Pedido desconocido");
+  if (o.status !== "paid") throw fail(409, "not_paid", "Este pedido no está pagado");
+  return o;
+}
+
+async function adminRefund(req, env) {
+  const b = await body(req);
+  const o = await paidOrder(b, env);
+  const amount = int(b.amount_cents, 0), left = (o.total_cents || 0) - o.refunded_cents;
+  // the panel says what it was showing: a second click or an old tab can't refund twice
+  if (int(b.refunded_cents, -1) !== o.refunded_cents) throw fail(409, "stale", "El pedido ha cambiado. Recarga el panel y míralo otra vez.");
+  if (amount < 1 || amount > left) throw fail(400, "bad_amount", `El importe tiene que estar entre 0,01 € y ${money(left)}`);
+  const pi = await paymentIntentOf(env, o);
+  try {
+    await stripe(env, "POST", "refunds", { payment_intent: pi, amount: String(amount), reason: "requested_by_customer", "metadata[order_id]": o.id }, `refund-${o.id}-${o.refunded_cents}-${amount}-${Math.floor(Date.now() / 300000)}`);
+  } catch (err) {
+    if (err.stripeStatus === 401 || err.stripeStatus === 403) throw fail(409, "refund_not_allowed", "La clave de Stripe no permite reembolsar desde aquí. Hazlo en Stripe: el panel y los correos se actualizan solos en unos 15 minutos.");
+    if (err.stripeCode === "charge_already_refunded") { await applyRefund(env, o, await stripeRefunded(env, pi)); throw fail(409, "already_refunded", "Ya estaba reembolsado en Stripe. Recarga el panel."); }
+    if (err.stripeStatus === 400 || err.stripeStatus === 402) throw fail(409, "refund_failed", "Stripe no ha aceptado el reembolso (puede que falte saldo). Míralo en Stripe.");
+    throw err;
+  }
+  await applyRefund(env, o, await stripeRefunded(env, pi));
+  if (b.restock) await restockOrder(env, o);
+  return json({ ok: true, emailed: emailOn(env) });
+}
+
+async function adminRestock(req, env) {
+  const o = await paidOrder(await body(req), env);
+  if (!(await restockOrder(env, o))) throw fail(409, "restocked", "Estas prendas ya se sumaron al stock");
+  return json({ ok: true });
+}
+
+async function adminReturnClose(req, env) {
+  const o = await paidOrder(await body(req), env);
+  await env.DB.prepare("UPDATE orders SET return_status = 'closed', updated_at = datetime('now') WHERE id = ? AND return_status = 'requested'").bind(o.id).run();
+  return json({ ok: true });
+}
+
+async function adminTestEmail(env) {
+  if (!emailOn(env)) throw fail(409, "email_off", "Los correos aún no están activados (falta la clave de Resend)");
+  try {
+    await sendEmail(env, { to: env.SHOP_EMAIL, subject: "DDD — correo de prueba", html: emailShell("Funciona", P("Los correos automáticos de la tienda están activos.")) });
+  } catch (err) { throw fail(409, "email_failed", `Resend ha rechazado el correo: ${err.message}`); }
+  return json({ ok: true, to: env.SHOP_EMAIL });
 }
 
 async function adminCatalog(env) {
@@ -502,15 +714,30 @@ async function adminCatalog(env) {
   const { results: held } = await env.DB.prepare("SELECT items_json FROM orders WHERE status = 'pending'").all();
   const holding = {};
   held.forEach(o => JSON.parse(o.items_json).forEach(it => { holding[it.sku] = (holding[it.sku] || 0) + it.qty; }));
-  return json(prods.map(p => ({ ...p, variants: vars.filter(v => v.product_code === p.code).map(v => ({ ...v, held: holding[v.sku] || 0 })) })));
+  // sold = units people keep; to_ship = the ones still to make / send
+  const { results: paid } = await env.DB.prepare("SELECT items_json, fulfillment, restocked, refunded_cents, total_cents FROM orders WHERE status = 'paid'").all();
+  const sold = {}, toShip = {};
+  for (const o of paid) {
+    if (o.restocked || (o.refunded_cents > 0 && o.refunded_cents >= (o.total_cents || 0))) continue;
+    for (const it of JSON.parse(o.items_json)) {
+      sold[it.sku] = (sold[it.sku] || 0) + it.qty;
+      if (o.fulfillment !== "shipped") toShip[it.sku] = (toShip[it.sku] || 0) + it.qty;
+    }
+  }
+  return json(prods.map(p => ({ ...p, variants: vars.filter(v => v.product_code === p.code).map(v => ({ ...v, held: holding[v.sku] || 0, sold: sold[v.sku] || 0, to_ship: toShip[v.sku] || 0 })) })));
 }
 
 async function adminStock(req, env) {
   const b = await body(req);
   const stock = int(b.stock, -1);
   if (!b.sku || stock < 0 || stock > 9999) throw fail(400, "bad_request", "Need { sku, stock 0–9999 }");
-  const r = await env.DB.prepare("UPDATE variants SET stock = ? WHERE sku = ?").bind(stock, String(b.sku)).run();
-  if (r.meta.changes !== 1) throw fail(404, "not_found", "Unknown size");
+  const was = b.was === undefined ? null : int(b.was, -1);
+  const r = await env.DB.prepare("UPDATE variants SET stock = ?1 WHERE sku = ?2 AND (?3 IS NULL OR stock = ?3)").bind(stock, String(b.sku), was).run();
+  if (r.meta.changes !== 1) {
+    const v = await env.DB.prepare("SELECT size FROM variants WHERE sku = ?").bind(String(b.sku)).first();
+    if (!v) throw fail(404, "not_found", "Unknown size");
+    throw fail(409, "stale", `El stock de la talla ${v.size} ha cambiado mientras editabas (alguien ha comprado). Míralo otra vez.`);
+  }
   return json({ sku: b.sku, stock });
 }
 

@@ -3,7 +3,7 @@
                                STRIPE_WEBHOOK_SECRET=whsec_localtest123
                                ADMIN_TOKEN=local-admin-token-1234567890
                                STRIPE_API_BASE=http://127.0.0.1:8799
-   2) npm run db:local && npx wrangler dev --port 8787 --test-scheduled
+   2) npm run db:local && npx wrangler dev --port 8787 --test-scheduled --var RESEND_API_KEY:test --var RESEND_API_BASE:http://127.0.0.1:8799
    3) npm test        (resets the local DB stock with seed.sql first) */
 import crypto from "node:crypto";
 import http from "node:http";
@@ -12,10 +12,11 @@ import { execSync } from "node:child_process";
 const A = "http://localhost:8787";
 const SECRET = "whsec_localtest123", TOKEN = "local-admin-token-1234567890";
 const sh = sql => execSync(`npx wrangler d1 execute ddd-shop --local --command "${sql}"`, { stdio: "pipe" });
-sh("DELETE FROM orders"); execSync("npx wrangler d1 execute ddd-shop --local --file seed.sql", { stdio: "pipe" });
+sh("DELETE FROM orders; DELETE FROM emails"); execSync("npx wrangler d1 execute ddd-shop --local --file seed.sql", { stdio: "pipe" });
 sh("UPDATE variants SET stock = 1 WHERE sku = 'P01-S'"); // the seed is pre-order (999): the hold tests need a last unit
 
-// ---- fake Stripe ----
+// ---- fake Stripe + fake Resend (run wrangler dev with --var RESEND_API_KEY:test --var RESEND_API_BASE:http://127.0.0.1:8799) ----
+const refunds = [], mails = []; let mailDown = false, noRefunds = false;
 const sessions = new Map(); let n = 0;
 const mock = http.createServer((req, res) => {
   let b = ""; req.on("data", c => (b += c)); req.on("end", () => {
@@ -28,6 +29,14 @@ const mock = http.createServer((req, res) => {
     }
     if (req.method === "GET" && m && m[1]) return send(sessions.get(m[1]));
     if (req.method === "POST" && m && m[2]) { const s = sessions.get(m[1]); s.status = "expired"; return send(s); }
+    const err = (code, e) => { res.writeHead(code, { "Content-Type": "application/json" }); res.end(JSON.stringify({ error: e })); };
+    if (req.method === "POST" && req.url === "/emails") { if (mailDown) return err(500, "down"); mails.push({ ...JSON.parse(b), key: req.headers["idempotency-key"] }); return send({ id: "m" }); }
+    if (req.method === "POST" && req.url === "/v1/refunds") {
+      if (noRefunds) return err(403, { message: "no permission" });
+      const p = new URLSearchParams(b), x = { id: `re_${refunds.length}`, payment_intent: p.get("payment_intent"), amount: +p.get("amount"), status: "succeeded" };
+      refunds.push(x); return send(x);
+    }
+    if (req.method === "GET" && req.url.startsWith("/v1/refunds")) { const pi = new URL(req.url, A).searchParams.get("payment_intent"); return send({ data: refunds.filter(x => !pi || x.payment_intent === pi) }); }
     res.writeHead(404); res.end("{}");
   });
 }).listen(8799);
@@ -38,7 +47,7 @@ const post = (p, b, admin) => (admin ? adm : j)(p, { method: "POST", body: JSON.
 const avail = async () => Object.fromEntries((await j("/api/products"))[1].products.flatMap(p => p.variants.map(v => [v.sku, v.available])));
 const sid = url => new URL(url).searchParams.get("session_id");
 const hook = async (type, s, extra = {}) => {
-  const body = JSON.stringify({ type, data: { object: { id: s.id, client_reference_id: s.client_reference_id, payment_status: "paid", amount_total: 23500,
+  const body = JSON.stringify({ type, data: { object: { id: s.id, client_reference_id: s.client_reference_id, payment_status: "paid", amount_total: 23500, payment_intent: `pi_${s.id}`,
     customer_details: { email: "buyer@example.com", phone: "+34600000000" }, collected_information: { shipping_details: { name: "Test Buyer", address: { line1: "Calle Falsa 1", city: "Madrid", postal_code: "28001", country: "ES" } } }, ...extra } } });
   const t = Math.floor(Date.now() / 1000), v1 = crypto.createHmac("sha256", SECRET).update(`${t}.${body}`).digest("hex");
   return (await fetch(A + "/api/webhook", { method: "POST", headers: { "Stripe-Signature": `t=${t},v1=${v1}` }, body })).status;
@@ -95,6 +104,9 @@ try {
   ok("ship order", (await post("/api/admin/ship", { id: paid[0].id, carrier: "Correos", tracking: "PK123" }, true))[0] === 200);
   ok("order shows shipped", (await adm("/api/admin/orders?status=paid"))[1][0].fulfillment === "shipped");
   ok("set stock", (await post("/api/admin/stock", { sku: "P01-S", stock: 4 }, true))[0] === 200 && (await avail())["P01-S"] === true);
+  const p38 = (await adm("/api/admin/catalog"))[1].flatMap(p => p.variants).find(v => v.sku === "P02-38");
+  ok("panel counts sold units", p38.sold === 2 && p38.to_ship === 0, p38);
+  ok("stock edited over a sale → rejected, nothing lost", (await post("/api/admin/stock", { sku: "P01-S", stock: 9, was: 3 }, true))[0] === 409 && (await post("/api/admin/stock", { sku: "P01-S", stock: 5, was: 4 }, true))[0] === 200);
   ok("change price", (await post("/api/admin/product", { code: "P02", price_cents: 19500 }, true))[0] === 200 && (await j("/api/products"))[1].products.find(p => p.code === "P02").price === 19500);
   ok("reject silly price", (await post("/api/admin/product", { code: "P02", price_cents: 0 }, true))[0] === 400);
   ok("add size", (await post("/api/admin/variant", { code: "P01", size: "XL", stock: 1 }, true))[0] === 200 && (await avail())["P01-XL"] === true);
@@ -114,6 +126,45 @@ try {
   ok("islands paid right → no warning", oIsl.shipping_short === false, oIsl);
   ok("Melilla address on 5€ rate → warning", (await buy("ES", "52001"))[1].shipping_short === true);
   ok("Madrid address on 5€ rate → no warning", (await buy("ES", "28013"))[1].shipping_short === false);
+
+  // ---- emails, refunds, returns ----
+  const cron = async () => { await fetch(A + "/__scheduled?cron=*/15+*+*+*+*"); await new Promise(r => setTimeout(r, 1500)); };
+  const get = async id => (await adm("/api/admin/orders?status=paid"))[1].find(o => o.id === id);
+  const sent = (n, kind) => mails.filter(m => m.key === `${n}:${kind}` || m.key.startsWith(`${n}:${kind}:`));
+  const stockOf = async sku => (await adm("/api/admin/catalog"))[1].flatMap(p => p.variants).find(v => v.sku === sku).stock;
+  const refund = (o, amount_cents, x = {}) => post("/api/admin/refund", { id: o.id, amount_cents, refunded_cents: o.refunded_cents, ...x }, true);
+  const [, a] = await buy("ES", "28020");
+  ok("order emails: shop + buyer, once", sent(a.id, "order_shop").length === 1 && sent(a.id, "order_buyer")[0]?.to[0] === "buyer@example.com");
+  ok("duplicated webhook sends nothing twice", new Set(mails.map(m => m.key)).size === mails.length);
+  ok("shipping email went out", sent(paid[0].id, "shipped").length === 1 && /PK123/.test(sent(paid[0].id, "shipped")[0].html));
+  ok("return: wrong email → 404", (await post("/api/return", { number: a.number, email: "other@example.com" }))[0] === 404);
+  const [rs, rb] = await post("/api/return", { number: `#${a.number}`, email: "BUYER@example.com", reason: "<b>Too big</b>" });
+  ok("return: accepted, unshipped = cancellation", rs === 200 && rb.shipped === false, rb);
+  ok("return: emails to both, text escaped", sent(a.id, "return_buyer").length === 1 && /&lt;b&gt;Too big/.test(sent(a.id, "return_shop")[0]?.html));
+  await post("/api/return", { number: a.number, email: "buyer@example.com" });
+  ok("return: asking twice emails once", sent(a.id, "return_shop").length === 1);
+  ok("refund needs the admin token", (await post("/api/admin/refund", { id: a.id, amount_cents: 100, refunded_cents: 0 }))[0] === 401);
+  ok("refund over the total rejected", (await refund(a, 23501))[0] === 400);
+  ok("partial refund", (await refund(a, 3500))[0] === 200 && (await get(a.id)).refunded_cents === 3500 && (await get(a.id)).return_status === "closed");
+  ok("old tab can't refund again", (await refund(a, 3500))[0] === 409 && refunds.length === 1);
+  const st0 = await stockOf("P01-M");
+  ok("rest refunded + restocked", (await refund(await get(a.id), 20000, { restock: true }))[0] === 200 && (await stockOf("P01-M")) === st0 + 1);
+  ok("can't restock twice", (await post("/api/admin/restock", { id: a.id }, true))[0] === 409);
+  ok("refund emails: one per refund, each side", sent(a.id, "refund_buyer").length === 2 && sent(a.id, "refund_shop").length === 2);
+  ok("refunded order can't be shipped", (await post("/api/admin/ship", { id: a.id }, true))[0] === 409);
+  const [, d] = await buy("ES", "28021");
+  refunds.push({ id: "re_dash", payment_intent: d ? `pi_${[...sessions.keys()].at(-1)}` : "", amount: 23500, status: "succeeded" });
+  await cron();
+  ok("refund made in Stripe reaches the panel + emails", (await get(d.id)).refunded_cents === 23500 && sent(d.id, "refund_buyer").length === 1);
+  await cron();
+  ok("next cron doesn't repeat it", sent(d.id, "refund_buyer").length === 1);
+  noRefunds = true; const [, e1] = await buy("ES", "28022"); const [ns, nb] = await refund(e1, 100);
+  ok("key without refund permission → clear message, nothing written", ns === 409 && nb.error === "refund_not_allowed" && (await get(e1.id)).refunded_cents === 0, nb);
+  noRefunds = false; mailDown = true;
+  const [, f] = await buy("ES", "28023");
+  ok("Resend down → order still paid, panel warns", f && f.emails_failing === 2 && !sent(f.id, "order_shop").length, f);
+  mailDown = false; sh("UPDATE emails SET created_at = datetime('now','-5 minutes') WHERE status = 'pending'"); await cron();
+  ok("cron sends the emails that failed", sent(f.id, "order_shop").length === 1 && sent(f.id, "order_buyer").length === 1 && (await get(f.id)).emails_failing === 0);
 } finally {
   mock.close();
   execSync("npx wrangler d1 execute ddd-shop --local --file seed.sql", { stdio: "pipe" });
