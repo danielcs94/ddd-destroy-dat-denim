@@ -5,9 +5,9 @@
   "compatibility_date": "2026-11-01",
   "d1_databases": [
     // database_id: paste the id printed by `npx wrangler d1 create ddd-shop`
-    { "binding": "DB", "database_name": "ddd-shop", "database_id": "00000000-0000-0000-0000-000000000000" }
+    { "binding": "DB", "database_name": "ddd-shop", "database_id": "b96b3b38-8d88-4877-94b7-919004c7ecd6" }
   ],
-  "routes": [{ "pattern": "api.destroydatdenim.com", "custom_domain": true }],
+  // "routes": [{ "pattern": "api.destroydatdenim.com", "custom_domain": true }],  // turn on once the domain's DNS is on Cloudflare
   // Every 15 min: releases stock of abandoned checkouts if a Stripe webhook was missed
   "triggers": { "crons": ["*/15 * * * *"] },
   "observability": { "enabled": true },
@@ -22,6 +22,7 @@
     // Flat shipping, in cents. Two rates: Spain and rest of the list
     "SHIPPING_ES_CENTS": "500",
     "SHIPPING_EU_CENTS": "1500",
+    "SHIPPING_ISL_CENTS": "1500",   // Canarias, Ceuta y Melilla
     "SHIPPING_FREE_FROM_CENTS": "0",
     // Emails (optional, via Resend — needs the domain). Leave empty to rely on Stripe's own emails
     "MAIL_FROM": "DDD <orders@destroydatdenim.com>",            // e.g. "DDD <orders@destroydatdenim.com>"

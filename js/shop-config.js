@@ -7,8 +7,8 @@
    On localhost it uses the local Worker (npm run dev in /api) automatically.
    ========================================================= */
 const SHOP = {
-  api: "",
-  dispatch: "2–4 working days",   // shown in each piece under Shipping & returns
+  api: "https://ddd-shop-api.ddd-shop-api.workers.dev",
+  dispatch: "1–2 weeks (pre-order)",   // shown in each piece under Shipping & returns
   returnsDays: 14,
 };
 if (!SHOP.api && /^(localhost|127\.0\.0\.1)$/.test(location.hostname)) SHOP.api = "http://localhost:8787";

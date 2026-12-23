@@ -43,7 +43,7 @@ export default {
         case "POST /api/admin/variant":  res = await admin(req, env, () => adminVariant(req, env)); break;
         case "GET /api/health":          res = json({
           ok: true,
-          stripe: env.STRIPE_SECRET_KEY ? (env.STRIPE_SECRET_KEY.startsWith("sk_live_") ? "live" : "test") : false,
+          stripe: env.STRIPE_SECRET_KEY ? (/^(sk|rk)_live_/.test(env.STRIPE_SECRET_KEY) ? "live" : "test") : false,
           webhook: !!env.STRIPE_WEBHOOK_SECRET,
           admin: !!env.ADMIN_TOKEN && env.ADMIN_TOKEN.length >= 16,
           email: !!(env.RESEND_API_KEY && env.MAIL_FROM),
@@ -155,11 +155,20 @@ function shippingConfig(env) {
   const all = (env.SHIP_COUNTRIES || "ES").split(",").map(s => s.trim().toUpperCase()).filter(Boolean);
   return {
     zones: {
-      ES: { countries: ["ES"], cents: int(env.SHIPPING_ES_CENTS, 0) },
+      ES: { countries: ["ES"], cents: int(env.SHIPPING_ES_CENTS, 0) },                      // mainland + Balearics
+      ISL: { countries: ["ES"], cents: int(env.SHIPPING_ISL_CENTS, int(env.SHIPPING_EU_CENTS, 0)) }, // Canarias, Ceuta, Melilla
       EU: { countries: all.filter(c => c !== "ES"), cents: int(env.SHIPPING_EU_CENTS, 0) },
     },
     freeFrom: int(env.SHIPPING_FREE_FROM_CENTS, 0), // 0 = never free
   };
+}
+
+const ZONE_NAMES = { ES: "Envío — España peninsular y Baleares", ISL: "Envío — Canarias, Ceuta y Melilla", EU: "Shipping — EU" };
+// Spanish postcodes outside the 5 € zone: 35/38 Canarias, 51 Ceuta, 52 Melilla
+const isIslandPostcode = pc => /^(35|38|51|52)\d{3}$/.test(String(pc || "").replace(/\s/g, ""));
+function zoneMismatch(o) {
+  const a = o.shipping_json ? (JSON.parse(o.shipping_json).address || {}) : {};
+  return o.zone === "ES" && a.country === "ES" && isIslandPostcode(a.postal_code);
 }
 
 /* ---------- checkout ---------- */
@@ -237,7 +246,11 @@ async function checkout(req, env) {
     billing_address_collection: "auto",
     "phone_number_collection[enabled]": "true",
     "shipping_options[0][shipping_rate_data][type]": "fixed_amount",
-    "shipping_options[0][shipping_rate_data][display_name]": zone === "ES" ? "Envío — España" : "Shipping — EU",
+    "shipping_options[0][shipping_rate_data][display_name]": ZONE_NAMES[zone] || "Shipping",
+    "shipping_options[0][shipping_rate_data][delivery_estimate][minimum][unit]": "week",
+    "shipping_options[0][shipping_rate_data][delivery_estimate][minimum][value]": "1",
+    "shipping_options[0][shipping_rate_data][delivery_estimate][maximum][unit]": "week",
+    "shipping_options[0][shipping_rate_data][delivery_estimate][maximum][value]": "2",
     "shipping_options[0][shipping_rate_data][fixed_amount][amount]": String(shipCents),
     "shipping_options[0][shipping_rate_data][fixed_amount][currency]": currency,
   };
@@ -438,7 +451,7 @@ function addressBlock(o) {
 const emailOrderToShop = (env, o) => sendEmail(env, {
   to: env.SHOP_EMAIL,
   subject: `Nuevo pedido #${o.number} — ${money(o.total_cents)}`,
-  html: emailShell(`Pedido #${o.number}`, `${itemsTable(o)}<h2 style="font-size:14px;margin:24px 0 8px">ENVIAR A</h2>${addressBlock(o)}
+  html: emailShell(`Pedido #${o.number}`, `${itemsTable(o)}${zoneMismatch(o) ? `<p style="font-size:14px;color:#e8a33d"><b>Ojo:</b> la dirección es de Canarias, Ceuta o Melilla pero pagó el envío de 5 € (península). Faltan 10 € de envío.</p>` : ""}<h2 style="font-size:14px;margin:24px 0 8px">ENVIAR A</h2>${addressBlock(o)}
     <p style="font-size:14px">${escHtml(o.email)}</p><p style="font-size:13px;color:#8c8a80">Márcalo como enviado en el panel (admin.html) cuando lo mandes.</p>`),
   replyTo: o.email,
 });
@@ -465,6 +478,7 @@ async function adminOrders(url, env) {
   const { results } = await (status === "all" ? stmt : stmt.bind(status)).all();
   return json(results.map(({ items_json, shipping_json, ...o }) => ({
     ...o, items: JSON.parse(items_json), shipping: shipping_json ? JSON.parse(shipping_json) : null,
+    shipping_short: zoneMismatch({ ...o, shipping_json }), // paid 5 € but lives in Canarias / Ceuta / Melilla
   })));
 }
 

@@ -13,6 +13,7 @@ const A = "http://localhost:8787";
 const SECRET = "whsec_localtest123", TOKEN = "local-admin-token-1234567890";
 const sh = sql => execSync(`npx wrangler d1 execute ddd-shop --local --command "${sql}"`, { stdio: "pipe" });
 sh("DELETE FROM orders"); execSync("npx wrangler d1 execute ddd-shop --local --file seed.sql", { stdio: "pipe" });
+sh("UPDATE variants SET stock = 1 WHERE sku = 'P01-S'"); // the seed is pre-order (999): the hold tests need a last unit
 
 // ---- fake Stripe ----
 const sessions = new Map(); let n = 0;
@@ -54,7 +55,7 @@ try {
   let [st, c1] = await post("/api/checkout", { items: [{ sku: "P01-S", qty: 1 }], zone: "ES" });
   ok("checkout returns Stripe url", st === 200 && c1.url, c1);
   const s1 = sessions.get(sid(c1.url));
-  ok("price comes from DB", s1.params["line_items[0][price_data][unit_amount]"] === "22000");
+  ok("price comes from DB", s1.params["line_items[0][price_data][unit_amount]"] === "20000");
   ok("Spain zone → ES only + 5€", s1.params["shipping_address_collection[allowed_countries][0]"] === "ES" && !s1.params["shipping_address_collection[allowed_countries][1]"] && s1.params["shipping_options[0][shipping_rate_data][fixed_amount][amount]"] === "500");
   ok("last unit is held", (await avail())["P01-S"] === false);
   [st] = await post("/api/checkout", { items: [{ sku: "P01-S", qty: 1 }] });
@@ -65,7 +66,7 @@ try {
   ok("expired webhook → 200", await hook("checkout.session.expired", s1) === 200);
   ok("expired → stock back", (await avail())["P01-S"] === true);
 
-  let [, c2] = await post("/api/checkout", { items: [{ sku: "P01-S", qty: 1 }, { sku: "P02-30", qty: 2 }], zone: "EU" });
+  let [, c2] = await post("/api/checkout", { items: [{ sku: "P01-S", qty: 1 }, { sku: "P02-38", qty: 2 }], zone: "EU" });
   const s2 = sessions.get(sid(c2.url));
   ok("EU zone excludes ES + 15€", s2.params["shipping_address_collection[allowed_countries][0]"] === "PT" && s2.params["shipping_options[0][shipping_rate_data][fixed_amount][amount]"] === "1500");
   ok("paid webhook → 200", await hook("checkout.session.completed", s2) === 200);
@@ -74,17 +75,17 @@ try {
   ok("duplicate webhook is harmless", await hook("checkout.session.completed", s2) === 200 && (await avail())["P01-S"] === false);
 
   // anti-abuse: 3 open checkouts max per visitor
-  sh("UPDATE variants SET stock = 20 WHERE sku = 'P02-28'");
+  sh("UPDATE variants SET stock = 20 WHERE sku = 'P02-36'");
   const codes = [];
-  for (let i = 0; i < 4; i++) codes.push((await post("/api/checkout", { items: [{ sku: "P02-28", qty: 1 }] }))[0]);
+  for (let i = 0; i < 4; i++) codes.push((await post("/api/checkout", { items: [{ sku: "P02-36", qty: 1 }] }))[0]);
   ok("4th open checkout from same visitor blocked (429)", codes.slice(0, 2).every(c => c === 200) && codes[3] === 429, codes);
 
   // cron: backdate pending orders → reconcile expires them at Stripe and frees stock
   sh("UPDATE orders SET created_at = datetime('now','-2 hours') WHERE status = 'pending'");
-  const before = (await adm("/api/admin/catalog"))[1].find(p => p.code === "P02").variants.find(v => v.sku === "P02-28").stock;
+  const before = (await adm("/api/admin/catalog"))[1].find(p => p.code === "P02").variants.find(v => v.sku === "P02-36").stock;
   await fetch(A + "/__scheduled?cron=*/15+*+*+*+*");
   await new Promise(r => setTimeout(r, 1500));
-  const after = (await adm("/api/admin/catalog"))[1].find(p => p.code === "P02").variants.find(v => v.sku === "P02-28").stock;
+  const after = (await adm("/api/admin/catalog"))[1].find(p => p.code === "P02").variants.find(v => v.sku === "P02-36").stock;
   ok("cron releases abandoned checkouts", after > before, { before, after });
 
   // admin
@@ -98,6 +99,21 @@ try {
   ok("reject silly price", (await post("/api/admin/product", { code: "P02", price_cents: 0 }, true))[0] === 400);
   ok("add size", (await post("/api/admin/variant", { code: "P01", size: "XL", stock: 1 }, true))[0] === 200 && (await avail())["P01-XL"] === true);
   ok("activate product", (await post("/api/admin/product", { code: "P11", active: true }, true))[0] === 200 && (await j("/api/products"))[1].products.some(p => p.code === "P11"));
+
+  // Muji Set price + Canarias / Ceuta / Melilla shipping
+  sh("UPDATE products SET price_cents = 19000 WHERE code = 'P02'");
+  const buy = async (zone, postal_code) => {
+    const [, c] = await post("/api/checkout", { items: [{ sku: "P01-M", qty: 1 }, { sku: "P02-40", qty: 1 }], zone });
+    const s = sessions.get(sid(c.url));
+    await hook("checkout.session.completed", s, { collected_information: { shipping_details: { name: "Test", address: { line1: "Calle 1", city: "X", postal_code, country: "ES" } } } });
+    return [s.params, (await adm("/api/admin/orders?status=paid"))[1].find(o => o.shipping.address.postal_code === postal_code)];
+  };
+  const [pIsl, oIsl] = await buy("ISL", "35001");
+  ok("set = 380 €", [0, 1].reduce((t, i) => t + Number(pIsl[`line_items[${i}][price_data][unit_amount]`]), 0) === 38000, pIsl);
+  ok("islands zone → ES only + 15€", pIsl["shipping_address_collection[allowed_countries][0]"] === "ES" && pIsl["shipping_options[0][shipping_rate_data][fixed_amount][amount]"] === "1500");
+  ok("islands paid right → no warning", oIsl.shipping_short === false, oIsl);
+  ok("Melilla address on 5€ rate → warning", (await buy("ES", "52001"))[1].shipping_short === true);
+  ok("Madrid address on 5€ rate → no warning", (await buy("ES", "28013"))[1].shipping_short === false);
 } finally {
   mock.close();
   execSync("npx wrangler d1 execute ddd-shop --local --file seed.sql", { stdio: "pipe" });

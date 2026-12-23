@@ -67,7 +67,8 @@
       <footer class="bag__foot mono">
         <label class="bag__zone">SHIP TO
           <select data-bag-zone>
-            <option value="ES">Spain</option>
+            <option value="ES">Spain (mainland &amp; Balearics)</option>
+            <option value="ISL">Canary Is., Ceuta &amp; Melilla</option>
             <option value="EU">EU</option>
           </select>
         </label>
@@ -314,7 +315,7 @@
     wrap.innerHTML = guide + `
       <details class="info__item">
         <summary class="mono">Shipping &amp; returns</summary>
-        <p>Spain ${fmt(z.ES.cents)} · EU ${fmt(z.EU.cents)}.${free} Ships in ${esc(SHOP.dispatch || "a few days")}.</p>
+        <p>Spain ${fmt(z.ES.cents)}${z.ISL ? ` · Canary Is., Ceuta &amp; Melilla ${fmt(z.ISL.cents)}` : ""} · EU ${fmt(z.EU.cents)}.${free} Delivery in ${esc(SHOP.dispatch || "a few days")}.</p>
         <p>${SHOP.returnsDays || 14}-day returns. <a href="legal.html#envios">Full policy</a></p>
       </details>`;
     return wrap;

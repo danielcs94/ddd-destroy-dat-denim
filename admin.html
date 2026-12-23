@@ -62,7 +62,7 @@
 <body>
   <div id="app"></div>
 
-  <script src="js/shop-config.js?v=202612222049"></script>
+  <script src="js/shop-config.js?v=202612231328"></script>
   <script>
   (() => {
     "use strict";
@@ -164,6 +164,7 @@
             <p class="muted">ENVIAR A</p>
             ${s ? `<p>${esc(s.name)}<br>${esc(a.line1)}${a.line2 ? `<br>${esc(a.line2)}` : ""}<br>${esc(a.postal_code)} ${esc(a.city)}${a.state ? `, ${esc(a.state)}` : ""}<br>${esc(a.country)}</p>
                <p>${esc(o.email)}${s.phone ? `<br>${esc(s.phone)}` : ""}</p>` : `<p class="muted">Sin datos (pago no completado).</p>`}
+            ${o.shipping_short ? `<p><b>⚠ Faltan 10 € de envío:</b> la dirección es de Canarias, Ceuta o Melilla y pagó la tarifa de península.</p>` : ""}
           </div>
           <div>
             <p class="muted">PRENDAS</p>
