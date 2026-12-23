@@ -548,83 +548,112 @@ export async function retryEmails(env) {
   for (const row of results) await deliver(env, row);
 }
 
-function emailShell(title, inner) {
-  return `<!doctype html><html><body style="margin:0;background:#0a0d14;color:#ede3cc;font-family:Helvetica,Arial,sans-serif">
-  <div style="max-width:560px;margin:0 auto;padding:40px 24px">
-    <p style="font-family:'Times New Roman',serif;font-size:44px;margin:0 0 24px;color:#d9e2ec">d'd'd'</p>
-    <h1 style="font-size:28px;text-transform:uppercase;margin:0 0 20px;letter-spacing:-.01em">${title}</h1>
-    ${inner}
-    <p style="margin:40px 0 0;font-size:12px;color:#8c8a80">DESTROY DAT DENIM — Madrid</p>
-  </div></body></html>`;
+// Email layout: tables + inline styles (Outlook, Gmail), JPG/PNG from assets/email (no WebP in email)
+const siteUrl = env => (env.SITE_URL || "").replace(/\/+$/, "");
+const F_HEAD = "'Arial Narrow',Impact,'Helvetica Neue',Arial,sans-serif", F_MONO = "'IBM Plex Mono','Courier New',monospace";
+const label = t => `<p style="margin:28px 0 8px;font:12px/1.4 ${F_MONO};letter-spacing:.06em;color:#a59d8b">${t}</p>`;
+const button = (href, t) => `<table role="presentation" cellpadding="0" cellspacing="0" style="margin:28px 0 0"><tr><td bgcolor="#ede3cc" style="background:#ede3cc"><a href="${escHtml(href)}" style="display:inline-block;padding:14px 20px;font:14px/1 ${F_MONO};color:#0a0d14;text-decoration:none">${t}</a></td></tr></table>`;
+const small = t => `<p style="margin:24px 0 0;font-size:13px;line-height:1.5;color:#a59d8b">${t}</p>`;
+const link = (href, t) => `<a style="color:#ede3cc" href="${escHtml(href)}">${t}</a>`;
+
+// opts: { lang, hero, preheader }. preheader = the grey line next to the subject in the inbox
+function emailShell(env, title, inner, { lang = "en", hero = false, preheader = "" } = {}) {
+  const site = siteUrl(env);
+  return `<!doctype html><html lang="${lang}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="color-scheme" content="dark"><meta name="supported-color-schemes" content="dark"><title>${title}</title></head>
+<body style="margin:0;padding:0;background:#0a0d14;color:#ede3cc">
+  <div style="display:none;max-height:0;overflow:hidden;color:#0a0d14">${preheader}</div>
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" bgcolor="#0a0d14" style="background:#0a0d14"><tr><td align="center" style="padding:24px 12px 48px">
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:560px;font-family:'Helvetica Neue',Helvetica,Arial,sans-serif;color:#ede3cc;text-align:left">
+      <tr><td align="center" style="padding:0 0 16px"><a href="${site}/"><img src="${site}/assets/apple-touch-icon.png" width="88" height="88" alt="DESTROY DAT DENIM" style="display:block;border:0;color:#ede3cc"></a></td></tr>
+      ${hero ? `<tr><td><img src="${site}/assets/email/hero.jpg" width="560" alt="The Muji Set" style="display:block;width:100%;max-width:560px;height:auto;border:0"></td></tr>` : ""}
+      <tr><td style="padding:28px 8px 0">
+        <h1 style="margin:0 0 16px;font-family:${F_HEAD};font-size:44px;line-height:.95;font-weight:900;text-transform:uppercase;color:#ede3cc">${title}</h1>
+        ${inner}
+      </td></tr>
+      <tr><td style="padding:40px 8px 0"><p style="margin:0;padding:16px 0 0;border-top:1px solid #2a2f3a;font:12px/1.7 ${F_MONO};color:#a59d8b">DESTROY DAT DENIM — Madrid<br>${link(`${site}/`, "destroydatdenim.com")}</p></td></tr>
+    </table>
+  </td></tr></table>
+</body></html>`;
 }
-function itemsTable(o) {
-  const rows = JSON.parse(o.items_json).map(it =>
-    `<tr><td style="padding:8px 0;border-bottom:1px solid #2a2f3a">${it.qty} × ${escHtml(it.name)} — ${escHtml(it.size)}</td>
-         <td style="padding:8px 0;border-bottom:1px solid #2a2f3a;text-align:right">${money(it.price_cents * it.qty)}</td></tr>`).join("");
-  return `<table style="width:100%;border-collapse:collapse;font-size:14px;color:#ede3cc">${rows}
-    <tr><td style="padding:10px 0"><b>Total</b></td><td style="padding:10px 0;text-align:right"><b>${money(o.total_cents ?? o.subtotal_cents)}</b></td></tr></table>`;
+const PHOTOS = { P01: "P01.jpg", P02: "P02.jpg" }; // assets/email
+function itemsTable(env, o, lang = "en") {
+  const cell = "padding:12px 0;border-bottom:1px solid #2a2f3a;vertical-align:middle";
+  const rows = JSON.parse(o.items_json).map(it => {
+    const img = PHOTOS[it.code || String(it.sku || "").split("-")[0]];
+    return `<tr><td width="76" style="${cell}">${img ? `<img src="${siteUrl(env)}/assets/email/${img}" width="64" height="96" alt="" style="display:block;border:0">` : ""}</td>
+      <td style="${cell};font-size:15px;line-height:1.5"><b>${escHtml(it.name)}</b><br><span style="font:12px/1.5 ${F_MONO};color:#a59d8b">${lang === "es" ? "TALLA" : "SIZE"} ${escHtml(it.size)} · ×${it.qty}</span></td>
+      <td align="right" style="${cell};font-size:15px;white-space:nowrap">${money(it.price_cents * it.qty)}</td></tr>`;
+  }).join("");
+  const line = (t, v, big) => `<tr><td colspan="2" style="padding:${big ? "8px 0 0" : "12px 0 0"};font-size:${big ? 18 : 14}px${big ? ";font-weight:bold" : ";color:#a59d8b"}">${t}</td><td align="right" style="padding:${big ? "8px 0 0" : "12px 0 0"};font-size:${big ? 18 : 14}px;white-space:nowrap${big ? ";font-weight:bold" : ";color:#a59d8b"}">${v}</td></tr>`;
+  const ship = o.total_cents == null ? null : o.total_cents - o.subtotal_cents;
+  return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:20px 0 0;color:#ede3cc">${rows}
+    ${ship > 0 ? line(lang === "es" ? "Envío" : "Shipping", money(ship)) : ""}${line("Total", money(o.total_cents ?? o.subtotal_cents), true)}</table>`;
 }
-function addressBlock(o) {
+function countryName(code, lang) { try { return new Intl.DisplayNames([lang], { type: "region" }).of(code) || code; } catch { return code; } }
+function addressBlock(o, lang = "en") {
   const s = o.shipping_json ? JSON.parse(o.shipping_json) : null;
   if (!s) return "";
   const a = s.address || {};
-  return `<p style="font-size:14px;line-height:1.5">${escHtml(s.name)}<br>${escHtml(a.line1)}${a.line2 ? `<br>${escHtml(a.line2)}` : ""}<br>${escHtml(a.postal_code)} ${escHtml(a.city)}${a.state ? `, ${escHtml(a.state)}` : ""}<br>${escHtml(a.country)}${s.phone ? `<br>${escHtml(s.phone)}` : ""}</p>`;
+  return `<p style="margin:0;font-size:15px;line-height:1.55">${escHtml(s.name)}<br>${escHtml(a.line1)}${a.line2 ? `<br>${escHtml(a.line2)}` : ""}<br>${escHtml(a.postal_code)} ${escHtml(a.city)}${a.state ? `, ${escHtml(a.state)}` : ""}<br>${escHtml(countryName(a.country, lang))}${s.phone ? `<br>${escHtml(s.phone)}` : ""}</p>`;
 }
-const P = t => `<p style="font-size:15px;line-height:1.5">${t}</p>`;
-const returnUrl = env => `${(env.SITE_URL || "").replace(/\/+$/, "")}/devolucion.html`;
-const panelLink = env => `<p style="font-size:13px;color:#8c8a80">Gestiónalo en el <a style="color:#ede3cc" href="${(env.SITE_URL || "").replace(/\/+$/, "")}/admin.html">panel</a>.</p>`;
+const P = t => `<p style="margin:0 0 12px;font-size:16px;line-height:1.55">${t}</p>`;
+const returnUrl = env => `${siteUrl(env)}/devolucion.html`;
+const panelButton = env => button(`${siteUrl(env)}/admin.html`, "ABRIR EL PANEL →");
+const ES = { lang: "es" };
 
 const EMAILS = {
 order_shop: (env, o) => ({
   to: env.SHOP_EMAIL,
   subject: `Nuevo pedido #${o.number} — ${money(o.total_cents)}`,
-  html: emailShell(`Pedido #${o.number}`, `${itemsTable(o)}${zoneMismatch(o) ? `<p style="font-size:14px;color:#e8a33d"><b>Ojo:</b> la dirección es de Canarias, Ceuta o Melilla pero pagó el envío de 5 € (península). Faltan 10 € de envío.</p>` : ""}<h2 style="font-size:14px;margin:24px 0 8px">ENVIAR A</h2>${addressBlock(o)}
-    <p style="font-size:14px">${escHtml(o.email)}</p>${panelLink(env)}`),
+  html: emailShell(env, `Pedido #${o.number}`, `${zoneMismatch(o) ? `<p style="margin:0 0 12px;padding:12px;border-left:3px solid #c55a2b;font-size:15px;line-height:1.5"><b>Ojo:</b> la dirección es de Canarias, Ceuta o Melilla pero pagó el envío de 5 € (península). Faltan 10 € de envío.</p>` : ""}
+    ${itemsTable(env, o, "es")}${label("ENVIAR A")}${addressBlock(o, "es")}${label("CORREO DEL CLIENTE")}<p style="margin:0;font-size:15px">${escHtml(o.email)}</p>${panelButton(env)}`, ES),
   replyTo: o.email,
 }),
 order_buyer: (env, o) => ({
   to: o.email,
   subject: `DDD — order #${o.number} confirmed`,
-  html: emailShell("Thank you", `<p style="font-size:15px;line-height:1.5">Your order #${o.number} is confirmed. We'll email you again when it ships.</p>${itemsTable(o)}<h2 style="font-size:14px;margin:24px 0 8px">SHIPPING TO</h2>${addressBlock(o)}
-    <p style="font-size:13px;color:#8c8a80">Changed your mind? <a style="color:#ede3cc" href="${returnUrl(env)}">Return or cancel your order</a>.</p>`),
+  html: emailShell(env, "Thank you", `${P(`Your order <b>#${o.number}</b> is confirmed. It's a pre-order: delivery takes 1–2 weeks. We'll email you when it ships.`)}
+    ${itemsTable(env, o)}${label("SHIPPING TO")}${addressBlock(o)}${small(`Changed your mind? ${link(returnUrl(env), "Return or cancel your order")}.<br>Questions? Just reply to this email.`)}`,
+    { hero: true, preheader: `Order #${o.number} is confirmed. Delivery in 1–2 weeks.` }),
 }),
 shipped: (env, o) => ({
   to: o.email,
   subject: `DDD — order #${o.number} is on its way`,
-  html: emailShell("On its way", `<p style="font-size:15px;line-height:1.5">Your order #${o.number} has shipped${o.carrier ? ` with ${escHtml(o.carrier)}` : ""}.</p>
-    ${o.tracking ? `<p style="font-size:15px">Tracking: <b>${escHtml(o.tracking)}</b></p>` : ""}${itemsTable(o)}
-    <p style="font-size:13px;color:#8c8a80">You have 14 days from delivery to return it. <a style="color:#ede3cc" href="${returnUrl(env)}">Start a return</a>.</p>`),
+  html: emailShell(env, "On its way", `${P(`Your order <b>#${o.number}</b> has shipped${o.carrier ? ` with ${escHtml(o.carrier)}` : ""}.`)}
+    ${o.tracking ? `${label("TRACKING NUMBER")}<p style="margin:0;font:18px/1.4 ${F_MONO}">${escHtml(o.tracking)}</p>` : ""}
+    ${itemsTable(env, o)}${label("SHIPPING TO")}${addressBlock(o)}${small(`You have 14 days from delivery to return it, for free. ${link(returnUrl(env), "Start a return")}.`)}`,
+    { hero: true, preheader: `Order #${o.number} has shipped.` }),
 }),
 refund_buyer: (env, o, d) => ({
   to: o.email,
   subject: `DDD — refund for order #${o.number}`,
-  html: emailShell("Refund on its way", `${P(`We've refunded <b>${money(d.amount)}</b> of your order #${o.number} to the payment method you used.`)}${P("Banks usually take 5 to 10 days to show it.")}`),
+  html: emailShell(env, "Refund on its way", `${P(`We've refunded <b>${money(d.amount)}</b> of your order <b>#${o.number}</b> to the payment method you used.`)}${P("Banks usually take 5 to 10 days to show it.")}${small("Questions? Just reply to this email.")}`),
 }),
 refund_shop: (env, o, d) => ({
   to: env.SHOP_EMAIL,
   subject: `Reembolso del pedido #${o.number} — ${money(d.amount)}`,
-  html: emailShell(`Reembolso #${o.number}`, `${P(`Se han devuelto <b>${money(d.amount)}</b> a ${escHtml(o.email)}${d.full ? " (pedido completo)." : `. Total devuelto: ${money(d.total)} de ${money(o.total_cents)}.`}`)}${o.fulfillment !== "shipped" && d.full ? P("<b>No lo envíes:</b> este pedido aún no había salido.") : ""}${itemsTable(o)}${panelLink(env)}`),
+  html: emailShell(env, `Reembolso #${o.number}`, `${P(`Se han devuelto <b>${money(d.amount)}</b> a ${escHtml(o.email)}${d.full ? " (pedido completo)." : `. Total devuelto: ${money(d.total)} de ${money(o.total_cents)}.`}`)}${o.fulfillment !== "shipped" && d.full ? P("<b>No lo envíes:</b> este pedido aún no había salido.") : ""}${itemsTable(env, o, "es")}${panelButton(env)}`, ES),
   replyTo: o.email,
 }),
 refund_failed_shop: (env, o, d) => ({
   to: env.SHOP_EMAIL,
   subject: `⚠ Ha fallado un reembolso del pedido #${o.number}`,
-  html: emailShell(`Reembolso fallido #${o.number}`, `${P(`El banco del cliente ha rechazado ${money(-d.amount)}. Mira el pago en Stripe y habla con el cliente (${escHtml(o.email)}).`)}${panelLink(env)}`),
+  html: emailShell(env, `Reembolso fallido #${o.number}`, `${P(`El banco del cliente ha rechazado ${money(-d.amount)}. Mira el pago en Stripe y habla con el cliente (${escHtml(o.email)}).`)}${panelButton(env)}`, ES),
   replyTo: o.email,
 }),
 return_shop: (env, o) => ({
   to: env.SHOP_EMAIL,
   subject: `${o.fulfillment === "shipped" ? "Devolución" : "Cancelación"} solicitada — pedido #${o.number}`,
-  html: emailShell(`${o.fulfillment === "shipped" ? "Devolución" : "Cancelación"} #${o.number}`, `${P(o.fulfillment === "shipped" ? "El cliente quiere devolver este pedido. Mándale la etiqueta o recogida (la devolución la paga la marca) y reembólsalo cuando llegue: el plazo máximo son 14 días." : "El cliente quiere cancelar este pedido antes de que salga. <b>No lo envíes</b> y reembólsalo.")}
-    ${o.return_reason ? P(`Motivo: ${escHtml(o.return_reason)}`) : ""}${itemsTable(o)}${P(escHtml(o.email))}${panelLink(env)}`),
+  html: emailShell(env, `${o.fulfillment === "shipped" ? "Devolución" : "Cancelación"} #${o.number}`, `${P(o.fulfillment === "shipped" ? "El cliente quiere devolver este pedido. Mándale la etiqueta o recogida (la devolución la paga la marca) y reembólsalo cuando llegue: el plazo máximo son 14 días." : "El cliente quiere cancelar este pedido antes de que salga. <b>No lo envíes</b> y reembólsalo.")}
+    ${o.return_reason ? P(`Motivo: ${escHtml(o.return_reason)}`) : ""}${itemsTable(env, o, "es")}${label("CORREO DEL CLIENTE")}<p style="margin:0;font-size:15px">${escHtml(o.email)}</p>${panelButton(env)}`, ES),
   replyTo: o.email,
 }),
 return_buyer: (env, o) => ({
   to: o.email,
   subject: `DDD — we got your request for order #${o.number}`,
-  html: emailShell(o.fulfillment === "shipped" ? "Return requested" : "Cancellation requested", `${P(`We received your request for order #${o.number} on ${escHtml(o.return_at)} UTC.`)}
-    ${o.fulfillment === "shipped" ? `${P("Returns are free. We'll write to you with how to send it back. Keep the piece unworn, with its tags.")}${env.RETURN_ADDRESS ? P(`Return address:<br>${escHtml(env.RETURN_ADDRESS)}`) : ""}` : P("It hasn't shipped yet, so there's nothing to send back.")}
-    ${P("You'll get another email when we refund you, within 14 days.")}${itemsTable(o)}`),
+  html: emailShell(env, o.fulfillment === "shipped" ? "Return requested" : "Cancellation requested", `${P(`We received your request for order <b>#${o.number}</b> on ${escHtml(o.return_at)} UTC.`)}
+    ${o.fulfillment === "shipped" ? `${P("Returns are free. We'll write to you with how to send it back. Keep the piece unworn, with its tags.")}${env.RETURN_ADDRESS ? `${label("RETURN ADDRESS")}${P(escHtml(env.RETURN_ADDRESS))}` : ""}` : P("It hasn't shipped yet, so there's nothing to send back.")}
+    ${P("You'll get another email when we refund you, within 14 days.")}${itemsTable(env, o)}`),
 }),
 };
 
@@ -703,7 +732,7 @@ async function adminReturnClose(req, env) {
 async function adminTestEmail(env) {
   if (!emailOn(env)) throw fail(409, "email_off", "Los correos aún no están activados (falta la clave de Resend)");
   try {
-    await sendEmail(env, { to: env.SHOP_EMAIL, subject: "DDD — correo de prueba", html: emailShell("Funciona", P("Los correos automáticos de la tienda están activos.")) });
+    await sendEmail(env, { to: env.SHOP_EMAIL, subject: "DDD — correo de prueba", html: emailShell(env, "Funciona", P("Los correos automáticos de la tienda están activos."), { lang: "es", hero: true }) });
   } catch (err) { throw fail(409, "email_failed", `Resend ha rechazado el correo: ${err.message}`); }
   return json({ ok: true, to: env.SHOP_EMAIL });
 }
