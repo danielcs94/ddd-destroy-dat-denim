@@ -80,7 +80,7 @@
 <body>
   <div id="app"></div>
 
-  <script src="js/shop-config.js?v=202612240324"></script>
+  <script src="js/shop-config.js?v=202612240329"></script>
   <script>
   (() => {
     "use strict";
@@ -258,7 +258,7 @@
           ${a.emails_failing ? `<p class="msg">⚠ Hay correos de esta cita que no han salido. Se reintentan solos.</p>` : ""}
         </div>${past ? "" : `<div>
           <form class="row" data-move="${esc(a.id)}"><select name="slot" aria-label="Nueva hora" required><option value="">Cambiar de hora…</option>${free.map(s => `<option value="${s.slot}">${esc(slotText(s.slot))}</option>`).join("")}</select><button>Cambiar</button></form>
-          <form class="row" data-cancel="${esc(a.id)}" data-who="${esc(a.name)}" style="margin-top:12px">${a.fee_cents > a.refunded_cents ? `<label class="switch"><input type="checkbox" name="refund" checked> Devolver ${eur(a.fee_cents - a.refunded_cents)}</label>` : ""}<button>Cancelar la cita</button></form>
+          <form class="row" data-cancel="${esc(a.id)}" data-who="${esc(a.name)}" style="margin-top:12px">${a.fee_cents > a.refunded_cents ? `<select name="who" aria-label="Quién cancela" required><option value="">¿Quién cancela?</option><option value="client">El cliente: no se devuelve</option><option value="shop">Nosotros: devolver ${eur(a.fee_cents - a.refunded_cents)}</option></select>` : ""}<button>Cancelar la cita</button></form>
         </div>`}</div></details>`;
       main.innerHTML = `
         ${d.open ? "" : `<p class="note"><b>Citas cerradas.</b> Falta guardar la dirección del showroom en el servidor.</p>`}
@@ -283,7 +283,7 @@
       }));
       main.querySelectorAll("[data-cancel]").forEach(f => f.addEventListener("submit", e => {
         e.preventDefault();
-        const refund = !!f.refund?.checked;
+        const refund = f.elements.who?.value === "shop";
         if (confirm(`¿Cancelar la cita de ${f.dataset.who} ${refund ? "y devolver el dinero" : "SIN devolver el dinero"}? No se puede deshacer.`)) run(f.querySelector("button"), "/api/admin/appointment-cancel", { id: f.dataset.cancel, refund }, r => "Cita cancelada." + told(r));
       }));
     }
