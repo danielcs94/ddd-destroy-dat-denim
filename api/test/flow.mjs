@@ -13,7 +13,7 @@ import { execSync } from "node:child_process";
 const A = "http://localhost:8787";
 const SECRET = "whsec_localtest123", TOKEN = "local-admin-token-1234567890";
 const sh = sql => execSync(`npx wrangler d1 execute ddd-shop --local --command "${sql}"`, { stdio: "pipe" });
-sh("DELETE FROM orders; DELETE FROM emails; DELETE FROM appointments; DELETE FROM appointment_blocks"); execSync("npx wrangler d1 execute ddd-shop --local --file seed.sql", { stdio: "pipe" });
+sh("DELETE FROM orders; DELETE FROM emails; DELETE FROM appointments; DELETE FROM appointment_blocks; DELETE FROM discounts"); execSync("npx wrangler d1 execute ddd-shop --local --file seed.sql", { stdio: "pipe" });
 sh("UPDATE variants SET stock = 1 WHERE sku = 'P01-S'"); // the seed is pre-order (999): the hold tests need a last unit
 
 // ---- fake Stripe + fake Resend (run wrangler dev with --var RESEND_API_KEY:test --var RESEND_API_BASE:http://127.0.0.1:8799) ----
@@ -166,6 +166,45 @@ try {
   ok("Resend down → order still paid, panel warns", f && f.emails_failing === 2 && !sent(f.id, "order_shop").length, f);
   mailDown = false; sh("UPDATE emails SET created_at = datetime('now','-5 minutes') WHERE status = 'pending'"); await cron();
   ok("cron sends the emails that failed", sent(f.id, "order_shop").length === 1 && sent(f.id, "order_buyer").length === 1 && (await get(f.id)).emails_failing === 0);
+
+  // ---- discount codes ----
+  sh("UPDATE orders SET status = 'expired' WHERE status = 'pending'"); // the per-visitor limit counts open checkouts
+  const mk = (code, kind, value, scope, x = {}) => post("/api/admin/discount", { code, kind, value, scope, ...x }, true);
+  const J = { sku: "P01-M", qty: 1 }, T = { sku: "P02-40", qty: 1 };
+  const quote = (code, ...items) => post("/api/discount", { code, items });
+  const pay = async (code, ...items) => {
+    const [st, c] = await post("/api/checkout", { items, zone: "ES", code });
+    if (st !== 200) return { st, c };
+    const s = sessions.get(sid(c.url)), n = [0, 1, 2, 3, 4].filter(i => s.params[`line_items[${i}][quantity]`]);
+    return { st, s, sum: n.reduce((t, i) => t + s.params[`line_items[${i}][quantity]`] * s.params[`line_items[${i}][price_data][unit_amount]`], 0) };
+  };
+  ok("codes: panel needs the token", (await post("/api/admin/discount", { code: "FREE", kind: "percent", value: 100, scope: "all" }))[0] === 401 && (await j("/api/admin/discounts"))[0] === 401);
+  ok("codes: create, lower case → upper", (await mk("verano10", "percent", 10, "all"))[1].code === "VERANO10");
+  ok("codes: same code twice rejected", (await mk("VERANO10", "percent", 20, "all"))[0] === 409);
+  ok("codes: silly values rejected", (await Promise.all([mk("ABC1", "percent", 101, "all"), mk("ABC2", "percent", 0, "all"), mk("ABC3", "fixed", -5, "all"), mk("A B", "percent", 5, "all"), mk("ABC4", "percent", 5, "product", { product_code: "NOPE" }), mk("ABC5", "percent", 5, "min"), mk("ABC6", "percent", 5.5, "all")])).every(r => r[0] === 400));
+  await mk("PANTS", "percent", 50, "product", { product_code: "P02" }); await mk("BIG", "fixed", 3000, "min", { min_cents: 38000 }); await mk("HUGE", "fixed", 90000, "product", { product_code: "P02" }); await mk("CENTS", "fixed", 1000, "all");
+  ok("codes: whole bag, on top of the set price", (await quote(" verano10 ", J, T))[1].off === 3800);
+  ok("codes: one product only", (await quote("PANTS", J, T))[1].off === 9000 && (await quote("PANTS", J))[0] === 409);
+  ok("codes: from an amount (set price counts)", (await quote("BIG", J, T))[1].off === 3000 && (await quote("BIG", J))[0] === 409);
+  ok("codes: never below zero", (await quote("HUGE", J, T))[1].off === 18000);
+  ok("codes: unknown code, clear message", (await quote("NOPE", J))[1].error === "bad_code");
+  const p10 = await pay("verano10", J, T);
+  ok("Stripe charges the discounted sum, shipping untouched", p10.sum === 34200 && p10.s.params["shipping_options[0][shipping_rate_data][fixed_amount][amount]"] === "500", p10);
+  await hook("checkout.session.completed", p10.s, { amount_total: 34700 });
+  const o10 = await get(p10.s.client_reference_id);
+  ok("order keeps the code", o10.discount_code === "VERANO10" && o10.discount_cents === 3800 && o10.subtotal_cents === 34200, o10);
+  ok("order emails show the code and what it took off", ["order_buyer", "order_shop"].every(k => /VERANO10/.test(sent(o10.id, k)[0].html) && /−38,00/.test(sent(o10.id, k)[0].html)));
+  const odd = await pay("CENTS", { sku: "P01-M", qty: 3 });
+  ok("uneven split adds up to the cent", odd.sum === 59000 && odd.s.params["line_items[1][quantity]"] === "1", odd);
+  await hook("checkout.session.expired", odd.s);
+  const m0 = await stockOf("P01-M"); sh("UPDATE orders SET status = 'expired' WHERE status = 'pending'");
+  ok("bad code at checkout: no payment, no stock held", (await pay("NOPE", J)).st === 409 && (await stockOf("P01-M")) === m0);
+  await post("/api/admin/discount-active", { code: "VERANO10", active: false }, true);
+  ok("switched off → stops working", (await quote("VERANO10", J))[0] === 409);
+  const dl = (await adm("/api/admin/discounts"))[1].find(x => x.code === "VERANO10");
+  ok("panel counts uses", dl.uses === 1 && dl.given_cents === 3800 && dl.active === 0, dl);
+  ok("used code can't be deleted, unused can", (await post("/api/admin/discount-delete", { code: "VERANO10" }, true))[0] === 409 && (await post("/api/admin/discount-delete", { code: "HUGE" }, true))[0] === 200);
+  ok("no code → normal price", (await pay(undefined, J, T)).sum === 38000);
 
   // ---- private appointments ----
   const free = async () => (await j("/api/slots"))[1].days.flatMap(x => x.times.map(t => `${x.date}T${t}`));

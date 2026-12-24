@@ -3,7 +3,8 @@
    ---------------------------------------------------------
    Public
      GET  /api/products              catalogue + which sizes are available
-     POST /api/checkout              { items:[{sku,qty}], zone:"ES"|"EU" } → { url }
+     POST /api/checkout              { items:[{sku,qty}], zone:"ES"|"EU", code? } → { url }
+     POST /api/discount              { code, items }            → { code, off } what the code takes off this bag
      POST /api/webhook               Stripe events (signature checked)
      GET  /api/order?session_id=     status for the thank-you page
      POST /api/return                { number, email, reason } → buyer asks to return / cancel (devolucion.html)
@@ -24,6 +25,9 @@
      POST /api/admin/restock         { id }                     → items back to stock (once)
      POST /api/admin/return-close    { id }                     → closes a return without refunding
      POST /api/admin/test-email      {}                         → test email to SHOP_EMAIL
+     GET  /api/admin/discounts       codes + how much they were used
+     POST /api/admin/discount        { code, kind, value, scope, product_code?, min_cents? } → new code
+     POST /api/admin/discount-active { code, active } · discount-delete { code } (only if never used)
    Cron (every 15 min): reconciles checkouts whose webhook never arrived,
    picks up refunds made in the Stripe dashboard, retries failed emails.
    Prices always come from D1, never from the browser.
@@ -48,6 +52,11 @@ export default {
         case "POST /api/webhook":        return await webhook(req, env); // server to server, no CORS
         case "GET /api/order":           res = await order(url, env); break;
         case "POST /api/return":         res = await requestReturn(req, env); break;
+        case "POST /api/discount":       res = await quoteDiscount(req, env); break;
+        case "GET /api/admin/discounts": res = await admin(req, env, () => adminDiscounts(env)); break;
+        case "POST /api/admin/discount": res = await admin(req, env, () => adminDiscountCreate(req, env)); break;
+        case "POST /api/admin/discount-active": res = await admin(req, env, () => adminDiscountActive(req, env)); break;
+        case "POST /api/admin/discount-delete": res = await admin(req, env, () => adminDiscountDelete(req, env)); break;
         case "GET /api/slots":           res = await slots(env); break;
         case "POST /api/appointment":    res = await book(req, env); break;
         case "POST /api/appointment/release": res = await releaseAppointment(req, env); break;
@@ -201,32 +210,17 @@ function zoneMismatch(o) {
   return o.zone === "ES" && a.country === "ES" && isIslandPostcode(a.postal_code);
 }
 
-/* ---------- checkout ---------- */
-async function checkout(req, env) {
-  if (!env.STRIPE_SECRET_KEY) throw fail(503, "stripe_not_configured", "The shop is not open yet");
-  const b = await body(req);
-  if (!Array.isArray(b.items) || !b.items.length) throw fail(400, "empty_cart", "Your bag is empty");
-
-  // anti-abuse: a visitor can't keep more than a few checkouts open (each one holds stock)
-  const ipHash = await sha256(`${req.headers.get("CF-Connecting-IP") || "local"}|${env.ADMIN_TOKEN || ""}`);
-  const open = await env.DB.prepare(
-    `SELECT COUNT(*) AS n FROM orders WHERE ip_hash = ? AND status = 'pending' AND created_at > datetime('now', '-${HOLD_MINUTES + 5} minutes')`
-  ).bind(ipHash).first();
-  if (open && open.n >= MAX_OPEN_PER_IP) throw fail(429, "too_many_checkouts", "You already have a checkout open. Finish it or wait a few minutes.");
-
+// what the browser sends ({sku, qty}) → lines with name and price from D1
+async function readItems(env, raw) {
   // merge duplicated SKUs and validate quantities
   const wanted = new Map();
-  for (const it of b.items.slice(0, 20)) {
+  for (const it of raw.slice(0, 20)) {
     const sku = String(it.sku || "");
     const qty = int(it.qty, 0);
     if (!sku || qty < 1) continue;
     wanted.set(sku, Math.min(MAX_QTY, (wanted.get(sku) || 0) + qty));
   }
   if (!wanted.size) throw fail(400, "empty_cart", "Your bag is empty");
-
-  const ship = shippingConfig(env);
-  const zone = ship.zones[b.zone] ? b.zone : "ES";
-  if (!ship.zones[zone].countries.length) throw fail(400, "zone_unavailable", "We don't ship there yet");
 
   // read prices from D1
   const skus = [...wanted.keys()];
@@ -241,6 +235,68 @@ async function checkout(req, env) {
     if (!r) throw fail(409, "unavailable", `${sku} is no longer available`);
     return { sku, code: r.product_code, name: r.name, size: r.size, qty: wanted.get(sku), price_cents: r.price_cents };
   });
+  return items;
+}
+
+/* ---------- discount codes ---------- */
+const euros = c => `€${c % 100 ? (c / 100).toFixed(2) : c / 100}`;
+// Lines already carry the Muji Set price: a code comes off on top of it. Shipping is never discounted.
+async function findDiscount(env, code, lines) {
+  const no = m => fail(409, "bad_code", m);
+  const d = await env.DB.prepare("SELECT d.*, p.name AS product_name FROM discounts d LEFT JOIN products p ON p.code = d.product_code WHERE d.code = ? AND d.active = 1")
+    .bind(String(code).trim().toUpperCase().slice(0, 40)).first();
+  if (!d) throw no("This code isn't valid.");
+  const sum = ls => ls.reduce((t, l) => t + l.price_cents * l.qty, 0);
+  const eligible = l => d.scope !== "product" || l.code === d.product_code;
+  const base = sum(lines.filter(eligible));
+  if (!base) throw no(`This code is only for ${d.product_name}.`);
+  if (d.scope === "min" && base < d.min_cents) throw no(`This code works from ${euros(d.min_cents)}, shipping not included.`);
+  return { code: d.code, eligible, base, off: d.kind === "percent" ? Math.round(base * d.value / 100) : Math.min(d.value, base) };
+}
+// Spreads the discount over the units to the exact cent (a line can split in two prices). full_cents = price before the code
+function applyDiscount(lines, d) {
+  const out = [];
+  let seen = 0, given = 0;
+  for (const l of lines) {
+    if (!d.eligible(l)) { out.push(l); continue; }
+    seen += l.price_cents * l.qty;
+    const share = Math.round(d.off * seen / d.base) - given;
+    given += share;
+    const each = Math.floor(share / l.qty), extra = share % l.qty;
+    if (l.qty > extra) out.push({ ...l, qty: l.qty - extra, price_cents: l.price_cents - each, full_cents: l.price_cents });
+    if (extra) out.push({ ...l, qty: extra, price_cents: l.price_cents - each - 1, full_cents: l.price_cents });
+  }
+  return out;
+}
+async function quoteDiscount(req, env) {
+  const b = await body(req);
+  if (!Array.isArray(b.items) || !b.items.length) throw fail(400, "empty_cart", "Your bag is empty");
+  const d = await findDiscount(env, b.code, applySet(env, await readItems(env, b.items)));
+  return json({ code: d.code, off: d.off });
+}
+
+/* ---------- checkout ---------- */
+async function checkout(req, env) {
+  if (!env.STRIPE_SECRET_KEY) throw fail(503, "stripe_not_configured", "The shop is not open yet");
+  const b = await body(req);
+  if (!Array.isArray(b.items) || !b.items.length) throw fail(400, "empty_cart", "Your bag is empty");
+
+  // anti-abuse: a visitor can't keep more than a few checkouts open (each one holds stock)
+  const ipHash = await sha256(`${req.headers.get("CF-Connecting-IP") || "local"}|${env.ADMIN_TOKEN || ""}`);
+  const open = await env.DB.prepare(
+    `SELECT COUNT(*) AS n FROM orders WHERE ip_hash = ? AND status = 'pending' AND created_at > datetime('now', '-${HOLD_MINUTES + 5} minutes')`
+  ).bind(ipHash).first();
+  if (open && open.n >= MAX_OPEN_PER_IP) throw fail(429, "too_many_checkouts", "You already have a checkout open. Finish it or wait a few minutes.");
+
+  const ship = shippingConfig(env);
+  const zone = ship.zones[b.zone] ? b.zone : "ES";
+  if (!ship.zones[zone].countries.length) throw fail(400, "zone_unavailable", "We don't ship there yet");
+
+  const items = await readItems(env, b.items);
+
+  let lines = applySet(env, items); // priced lines (stock is held per SKU, from items)
+  const discount = b.code ? await findDiscount(env, b.code, lines) : null; // before holding stock: a bad code holds nothing
+  if (discount) lines = applyDiscount(lines, discount);
 
   // hold stock atomically: each UPDATE only succeeds if enough units remain
   const holds = await env.DB.batch(items.map(it =>
@@ -253,12 +309,11 @@ async function checkout(req, env) {
   }
 
   const orderId = crypto.randomUUID();
-  const lines = applySet(env, items); // priced lines (stock holds above stay per SKU)
   const subtotal = lines.reduce((s, it) => s + it.price_cents * it.qty, 0);
   await env.DB.prepare(
-    `INSERT INTO orders (id, items_json, subtotal_cents, zone, ip_hash, number)
-     VALUES (?, ?, ?, ?, ?, (SELECT COALESCE(MAX(number), 1000) + 1 FROM orders))`
-  ).bind(orderId, JSON.stringify(lines), subtotal, zone, ipHash).run();
+    `INSERT INTO orders (id, items_json, subtotal_cents, zone, ip_hash, discount_code, discount_cents, number)
+     VALUES (?, ?, ?, ?, ?, ?, ?, (SELECT COALESCE(MAX(number), 1000) + 1 FROM orders))`
+  ).bind(orderId, JSON.stringify(lines), subtotal, zone, ipHash, discount ? discount.code : null, discount ? discount.off : 0).run();
 
   const shipCents = ship.freeFrom > 0 && subtotal >= ship.freeFrom ? 0 : ship.zones[zone].cents;
   const site = (env.SITE_URL || "").replace(/\/+$/, "");
@@ -290,7 +345,7 @@ async function checkout(req, env) {
     params[`line_items[${i}][quantity]`] = String(it.qty);
     params[`line_items[${i}][price_data][currency]`] = currency;
     params[`line_items[${i}][price_data][unit_amount]`] = String(it.price_cents);
-    params[`line_items[${i}][price_data][product_data][name]`] = `${it.name} — ${it.size}${it.set ? " (Muji Set price)" : ""}`;
+    params[`line_items[${i}][price_data][product_data][name]`] = `${it.name} — ${it.size}${it.set ? " (Muji Set price)" : ""}${it.full_cents ? ` (code ${discount.code})` : ""}`;
     params[`line_items[${i}][price_data][product_data][metadata][sku]`] = it.sku;
   });
   // Payment methods (card, Apple Pay, Google Pay) are chosen in the Stripe Dashboard, not here.
@@ -744,12 +799,12 @@ function itemsTable(env, o, lang = "en") {
     const img = PHOTOS[it.code || String(it.sku || "").split("-")[0]];
     return `<tr><td width="76" style="${cell}">${img ? `<img src="${siteUrl(env)}/assets/email/${img}" width="64" height="96" alt="" style="display:block;border:0">` : ""}</td>
       <td style="${cell};font-size:15px;line-height:1.5"><b>${escHtml(it.name)}</b><br><span style="font:12px/1.5 ${F_MONO};color:#a59d8b">${lang === "es" ? "TALLA" : "SIZE"} ${escHtml(it.size)} · ×${it.qty}</span></td>
-      <td align="right" style="${cell};font-size:15px;white-space:nowrap">${money(it.price_cents * it.qty)}</td></tr>`;
+      <td align="right" style="${cell};font-size:15px;white-space:nowrap">${money((it.full_cents ?? it.price_cents) * it.qty)}</td></tr>`;
   }).join("");
   const line = (t, v, big) => `<tr><td colspan="2" style="padding:${big ? "8px 0 0" : "12px 0 0"};font-size:${big ? 18 : 14}px${big ? ";font-weight:bold" : ";color:#a59d8b"}">${t}</td><td align="right" style="padding:${big ? "8px 0 0" : "12px 0 0"};font-size:${big ? 18 : 14}px;white-space:nowrap${big ? ";font-weight:bold" : ";color:#a59d8b"}">${v}</td></tr>`;
   const ship = o.total_cents == null ? null : o.total_cents - o.subtotal_cents;
   return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:20px 0 0;color:#ede3cc">${rows}
-    ${ship > 0 ? line(lang === "es" ? "Envío" : "Shipping", money(ship)) : ""}${line("Total", money(o.total_cents ?? o.subtotal_cents), true)}</table>`;
+    ${o.discount_code ? line(`${lang === "es" ? "Código" : "Code"} ${escHtml(o.discount_code)}`, `−${money(o.discount_cents)}`) : ""}${ship > 0 ? line(lang === "es" ? "Envío" : "Shipping", money(ship)) : ""}${line("Total", money(o.total_cents ?? o.subtotal_cents), true)}</table>`;
 }
 function countryName(code, lang) { try { return new Intl.DisplayNames([lang], { type: "region" }).of(code) || code; } catch { return code; } }
 function addressBlock(o, lang = "en") {
@@ -850,7 +905,7 @@ async function adminOrders(url, env) {
   const status = url.searchParams.get("status") || "paid";
   const where = status === "all" ? "status != 'cancelled'" : "status = ?";
   const stmt = env.DB.prepare(
-    `SELECT id, number, status, fulfillment, carrier, tracking, shipped_at, email, items_json, subtotal_cents, total_cents, shipping_json, zone, created_at,
+    `SELECT id, number, status, fulfillment, carrier, tracking, shipped_at, email, items_json, subtotal_cents, total_cents, shipping_json, zone, created_at, discount_code, discount_cents,
             refunded_cents, refunded_at, restocked, return_status, return_reason, return_at,
             (SELECT COUNT(*) FROM emails e WHERE e.order_id = orders.id AND e.status != 'sent' AND e.attempts > 0) AS emails_failing
        FROM orders WHERE ${where} ORDER BY created_at DESC LIMIT 200`
@@ -924,6 +979,42 @@ async function adminRestock(req, env) {
 async function adminReturnClose(req, env) {
   const o = await paidOrder(await body(req), env);
   await env.DB.prepare("UPDATE orders SET return_status = 'closed', updated_at = datetime('now') WHERE id = ? AND return_status = 'requested'").bind(o.id).run();
+  return json({ ok: true });
+}
+
+async function adminDiscounts(env) {
+  const { results } = await env.DB.prepare(
+    `SELECT d.*, p.name AS product_name,
+            (SELECT COUNT(*) FROM orders o WHERE o.discount_code = d.code AND o.status = 'paid') AS uses,
+            (SELECT COALESCE(SUM(discount_cents), 0) FROM orders o WHERE o.discount_code = d.code AND o.status = 'paid') AS given_cents
+       FROM discounts d LEFT JOIN products p ON p.code = d.product_code ORDER BY d.created_at DESC, d.code`
+  ).all();
+  return json(results);
+}
+async function adminDiscountCreate(req, env) {
+  const b = await body(req), bad = m => fail(400, "bad_request", m);
+  const code = String(b.code || "").trim().toUpperCase(), value = Number(b.value);
+  if (!/^[A-Z0-9_-]{3,30}$/.test(code)) throw bad("El código lleva de 3 a 30 letras o números, sin espacios, tildes ni ñ.");
+  if (!["percent", "fixed"].includes(b.kind) || !Number.isInteger(value) || value < 1 || value > (b.kind === "percent" ? 100 : 1000000)) throw bad(b.kind === "percent" ? "El porcentaje va de 1 a 100, sin decimales." : "Revisa el importe del descuento.");
+  if (!["all", "product", "min"].includes(b.scope)) throw bad("Elige a qué se aplica.");
+  const product = b.scope === "product" ? String(b.product_code || "") : null, min = b.scope === "min" ? int(b.min_cents, 0) : 0;
+  if (b.scope === "min" && min < 1) throw bad("Escribe a partir de qué importe funciona.");
+  if (product !== null && !(await env.DB.prepare("SELECT 1 FROM products WHERE code = ?").bind(product).first())) throw bad("Elige el producto.");
+  const r = await env.DB.prepare("INSERT OR IGNORE INTO discounts (code, kind, value, scope, product_code, min_cents) VALUES (?, ?, ?, ?, ?, ?)")
+    .bind(code, b.kind, value, b.scope, product, min).run();
+  if (r.meta.changes !== 1) throw fail(409, "exists", `Ya existe el código ${code}.`);
+  return json({ code });
+}
+async function adminDiscountActive(req, env) {
+  const b = await body(req);
+  const r = await env.DB.prepare("UPDATE discounts SET active = ? WHERE code = ?").bind(b.active ? 1 : 0, String(b.code || "")).run();
+  if (r.meta.changes !== 1) throw fail(404, "not_found", "Ese código ya no existe. Recarga el panel.");
+  return json({ ok: true });
+}
+async function adminDiscountDelete(req, env) {
+  const code = String((await body(req)).code || "");
+  const r = await env.DB.prepare("DELETE FROM discounts WHERE code = ?1 AND NOT EXISTS (SELECT 1 FROM orders WHERE discount_code = ?1 AND status IN ('paid', 'pending'))").bind(code).run();
+  if (r.meta.changes !== 1) throw fail(409, "used", "Este código ya se ha usado: apágalo en vez de borrarlo.");
   return json({ ok: true });
 }
 

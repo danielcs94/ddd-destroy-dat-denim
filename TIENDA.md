@@ -35,7 +35,7 @@ web (GitHub Pages) ── /api/products ──▶ Worker ──▶ D1 (productos
 | `api/migrations/` | Tablas de la base de datos |
 | `api/seed.sql` | Productos iniciales (⚠️ precios y stock provisionales). **Solo para el primer arranque: reinicia el stock.** |
 | `api/wrangler.jsonc` | URL de la web, envíos, emails, cron |
-| `api/test/flow.mjs` | 76 pruebas automáticas con Stripe y Resend simulados (`npm test`) |
+| `api/test/flow.mjs` | 94 pruebas automáticas con Stripe y Resend simulados (`npm test`) |
 | `js/shop-config.js` | Interruptor de la tienda, plazo de envío, días de devolución |
 | `js/data.js` | Textos y fotos de cada prenda, **guías de tallas** (`SIZE_GUIDES`), email e Instagram (`CONFIG`) |
 | `js/shop.js`, `css/shop.css` | Bolsa, tallas, ficha de compra |
@@ -120,6 +120,7 @@ Eso deja cambiado el `CNAME`, la URL de la API, la configuración del Worker, el
 - **Llega un pedido:** aviso de Stripe (y de Resend si está activo). En `admin.html` → Pedidos → *Por enviar* está la dirección.
 - **Lo envía:** pone el transportista y el seguimiento → *Marcar enviado*. Si los emails están activos, el cliente recibe el aviso.
 - **Devolución o cancelación:** el cliente la pide en `devolucion.html` (nº de pedido + email) y sale en `admin.html` → *Devoluciones*. Ahí mismo se reembolsa, entero o una parte, y se suma al stock. Los reembolsos hechos en Stripe también llegan al panel (cron, 15 min).
+- **Códigos de descuento** (`admin.html` → *Descuentos*): en % o en €, para toda la compra, un producto o a partir de un importe. Se escriben en la bolsa, uno por compra, y no descuentan el envío. Si ya se ha usado, se apaga en vez de borrarse.
 - **Citas** (`citas.html`): el cliente elige hora y paga 20 €; la hora se bloquea mientras paga y se confirma sola. En `admin.html` → *Citas* se cierran horas o días, se cambia una cita o se cancela (si cancela el cliente pierde los 20 €; si cancela la marca, se le devuelven). Horario, precio y antelación: variables `APPOINTMENT_*` en `api/wrangler.jsonc`. La dirección es el secreto `APPOINTMENT_ADDRESS` (`npx wrangler secret put APPOINTMENT_ADDRESS`): no escribirla nunca en el repositorio, que es público. Sin ella, las citas quedan cerradas.
 - **Correos** (necesitan `RESEND_API_KEY`): pedido, envío, devolución solicitada y reembolso. Si uno falla, el cron lo reintenta; `admin.html` avisa y tiene un botón de prueba.
 - **Nuevo drop:** añadir las prendas a `PIECES` (`js/data.js`) y los productos y tallas en la base de datos (con `admin.html` para tallas y precio, o una línea en `seed.sql` ejecutada con `wrangler d1 execute`).

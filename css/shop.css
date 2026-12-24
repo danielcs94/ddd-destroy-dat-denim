@@ -86,3 +86,15 @@
 .info__table { width: 100%; border-collapse: collapse; font-size: 11px; }
 .info__table th, .info__table td { padding: 6px 8px 6px 0; text-align: left; border-bottom: 1px solid var(--line); white-space: nowrap; }
 .info__table thead th { opacity: .6; font-weight: 400; }
+
+/* bag: discount code */
+.bag__code { display: grid; grid-template-columns: 1fr auto; gap: 6px 8px; align-items: stretch; }
+.bag__code[hidden] { display: none; }
+.bag__code label, .bag__code p { grid-column: 1 / -1; }
+.bag__code input { min-width: 0; background: var(--raw); color: var(--cream); border: 1px solid var(--line); border-radius: 0; padding: 10px; font: inherit; font-size: 16px; letter-spacing: inherit; text-transform: uppercase; }
+.bag__code input:read-only { color: var(--muted); }
+.bag__code button { background: none; border: 1px solid var(--line); color: inherit; padding: 0 14px; font: inherit; letter-spacing: inherit; cursor: pointer; }
+.bag__code button:hover { border-color: var(--cream); }
+.bag__code :is(input, button):focus-visible { outline: 2px solid var(--cream); outline-offset: 1px; }
+.bag__code p { margin: 0; color: var(--rust); text-transform: none; }
+.bag__code p:empty { display: none; }

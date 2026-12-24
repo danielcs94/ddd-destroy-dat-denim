@@ -23,7 +23,7 @@
     input:focus, select:focus, button:focus-visible { outline: 1px solid var(--rust); outline-offset: 1px; }
     header { display: flex; justify-content: space-between; align-items: center; gap: 16px; padding: 16px clamp(16px, 3vw, 32px); border-bottom: 1px solid var(--line); position: sticky; top: 0; background: var(--bg); z-index: 2; }
     header h1 { margin: 0; font-size: 14px; letter-spacing: .08em; }
-    nav { display: flex; gap: 8px; }
+    nav { display: flex; gap: 8px; flex-wrap: wrap; }
     nav button[aria-pressed="true"] { background: var(--text); color: var(--bg); }
     main { padding: 24px clamp(16px, 3vw, 32px) 80px; max-width: 1100px; }
     .login { max-width: 420px; margin: 18vh auto; display: grid; gap: 12px; padding: 0 20px; }
@@ -72,6 +72,13 @@
     @media (max-width: 720px) { .size { grid-template-columns: 40px 1fr; } .step, .size__info { grid-column: 2; } .mode { width: 100%; } }
     .days td:nth-child(2) { width: 60%; }
     @media (max-width: 720px) { .days tr { display: grid; grid-template-columns: 1fr auto; } .days td { border: 0; width: auto; } .days td:nth-child(2) { grid-column: 1 / -1; grid-row: 2; width: auto; border-bottom: 1px solid var(--line); } }
+    .new-code { border: 1px solid var(--line); background: var(--panel); padding: 16px; display: flex; flex-wrap: wrap; gap: 16px; align-items: end; }
+    .new-code label { display: grid; gap: 6px; }
+    .new-code .msg { flex-basis: 100%; margin: 0; }
+    .code { display: grid; grid-template-columns: 1.2fr 2fr 1.2fr 210px; gap: 8px 16px; align-items: center; padding: 14px 0; border-bottom: 1px solid var(--line); }
+    .code.is-off > :not(.row) { opacity: .5; }
+    .code b { font-size: 16px; overflow-wrap: anywhere; }
+    @media (max-width: 720px) { .code { grid-template-columns: 1fr; } .new-code > label, .new-code input[name="code"], .new-code select { width: 100%; } }
     .price { width: 110px; }
     label.switch { display: inline-flex; gap: 6px; align-items: center; cursor: pointer; }
     .empty { padding: 40px 0; color: var(--muted); }
@@ -80,7 +87,7 @@
 <body>
   <div id="app"></div>
 
-  <script src="js/shop-config.js?v=202612240329"></script>
+  <script src="js/shop-config.js?v=202612241307"></script>
   <script>
   (() => {
     "use strict";
@@ -129,12 +136,13 @@
             <button data-view="orders" aria-pressed="${view === "orders"}">Pedidos</button>
             <button data-view="citas" aria-pressed="${view === "citas"}">Citas</button>
             <button data-view="products" aria-pressed="${view === "products"}">Productos y stock</button>
+            <button data-view="discounts" aria-pressed="${view === "discounts"}">Descuentos</button>
             <button data-out>Salir</button>
           </nav>
         </header><main id="main"><p class="muted">Cargando…</p></main>`;
       app.querySelectorAll("[data-view]").forEach(b => b.addEventListener("click", () => { view = b.dataset.view; shell(); }));
       app.querySelector("[data-out]").addEventListener("click", logout);
-      ({ orders, citas, products })[view]().catch(err => { document.getElementById("main").innerHTML = `<p class="msg">${esc(err.message)}</p>`; });
+      ({ orders, citas, products, discounts })[view]().catch(err => { document.getElementById("main").innerHTML = `<p class="msg">${esc(err.message)}</p>`; });
     }
 
     /* ---------- orders ---------- */
@@ -223,7 +231,7 @@
           </div>
           <div>
             <p class="muted">PRENDAS</p>
-            <table>${o.items.map(i => `<tr><td>${i.qty} × ${esc(i.name)}</td><td>${esc(i.size)}</td><td>${eur(i.price_cents * i.qty)}</td></tr>`).join("")}</table>
+            <table>${o.items.map(i => `<tr><td>${i.qty} × ${esc(i.name)}</td><td>${esc(i.size)}</td><td>${eur((i.full_cents ?? i.price_cents) * i.qty)}</td></tr>`).join("")}${o.discount_code ? `<tr><td colspan="2">Código ${esc(o.discount_code)}</td><td>−${eur(o.discount_cents)}</td></tr>` : ""}</table>
             ${o.status === "paid" ? (o.fulfillment === "shipped"
               ? `<p>Enviado ${o.shipped_at ? date(o.shipped_at) : ""}${o.carrier ? ` · ${esc(o.carrier)}` : ""}${o.tracking ? ` · ${esc(o.tracking)}` : ""}</p>`
               : gone ? "" : `<form class="ship" data-id="${esc(o.id)}">
@@ -362,6 +370,64 @@
           try { await post("/api/admin/variant", { code, size: f.querySelector(".new-size").value, stock: PREORDER }); await products({ code, text: "Talla añadida ✓" }); }
           catch (err) { msg.className = "msg"; msg.textContent = err.message; }
         });
+      });
+    }
+
+    /* ---------- discount codes ---------- */
+    const show = { q: "", state: "", scope: "" }; // list filters
+    async function discounts(note = "") {
+      const main = document.getElementById("main");
+      const [codes, cat] = await Promise.all([api("/api/admin/discounts"), api("/api/admin/catalog")]);
+      const opts = (list, sel) => list.map(([k, l]) => `<option value="${esc(k)}" ${k === sel ? "selected" : ""}>${esc(l)}</option>`).join("");
+      const SCOPES = [["all", "Toda la compra"], ["product", "Un producto"], ["min", "A partir de un importe"]];
+      main.innerHTML = `
+        <form class="new-code" id="new-code">
+          <label>Código <input name="code" placeholder="VERANO10" maxlength="30" autocomplete="off" autocapitalize="characters" style="text-transform:uppercase" required></label>
+          <label>Descuento <span class="row" style="flex-wrap:nowrap"><input name="value" class="price" inputmode="decimal" placeholder="10" required><select name="kind" aria-label="Tipo de descuento" style="width:auto"><option value="percent">%</option><option value="fixed">€</option></select></span></label>
+          <label>Se aplica a <select name="scope">${opts(SCOPES)}</select></label>
+          <label data-for="product" hidden>Producto <select name="product">${opts(cat.filter(p => p.active).map(p => [p.code, p.name]))}</select></label>
+          <label data-for="min" hidden>Desde (€) <input name="min" class="price" inputmode="decimal" placeholder="200"></label>
+          <button class="primary">Crear código</button>
+          <p class="msg ok" role="status">${esc(note)}</p>
+        </form>
+        <p class="muted">El envío no se descuenta. Un código por compra. Los descuentos en € se restan una sola vez por pedido. Si lleva el Muji Set, el código se suma al precio de set.</p>
+        ${codes.length ? `<div class="filters" style="margin-top:32px">
+          <input type="search" id="f-q" placeholder="Buscar código" aria-label="Buscar código" value="${esc(show.q)}">
+          <select id="f-state" aria-label="Filtrar por estado">${opts([["", "Activos y apagados"], ["on", "Activos"], ["off", "Apagados"]], show.state)}</select>
+          <select id="f-scope" aria-label="Filtrar por tipo">${opts([["", "Todos los tipos"], ...SCOPES], show.scope)}</select>
+        </div>` : ""}
+        <div id="codes"></div>`;
+      const row = d => `<div class="code ${d.active ? "" : "is-off"}">
+          <b>${esc(d.code)}</b>
+          <span>−${d.kind === "percent" ? `${d.value} %` : eur(d.value)} · ${d.scope === "product" ? `solo ${esc(d.product_name)}` : d.scope === "min" ? `desde ${eur(d.min_cents)}` : "toda la compra"}</span>
+          <span class="muted">${d.uses ? `${d.uses} ${d.uses === 1 ? "pedido" : "pedidos"}, −${eur(d.given_cents)}` : "Sin usar"}</span>
+          <span class="row"><button data-toggle="${esc(d.code)}" data-active="${d.active ? 0 : 1}">${d.active ? "Apagar" : "Activar"}</button>${d.uses ? "" : `<button data-del="${esc(d.code)}">Borrar</button>`}</span>
+        </div>`;
+      const draw = () => {
+        const list = codes.filter(d => d.code.includes(show.q.trim().toUpperCase()) && (!show.state || !!d.active === (show.state === "on")) && (!show.scope || d.scope === show.scope));
+        const box = document.getElementById("codes");
+        box.innerHTML = list.map(row).join("") || `<p class="empty">${codes.length ? "Ningún código con ese filtro." : "Aún no hay códigos."}</p>`;
+        const act = async (b, path, data, text) => { b.disabled = true; try { await post(path, data); await discounts(text); } catch (err) { alert(err.message); b.disabled = false; } };
+        box.querySelectorAll("[data-toggle]").forEach(b => b.addEventListener("click", () => act(b, "/api/admin/discount-active", { code: b.dataset.toggle, active: b.dataset.active === "1" }, `${b.dataset.toggle} ${b.dataset.active === "1" ? "activado" : "apagado"} ✓`)));
+        box.querySelectorAll("[data-del]").forEach(b => b.addEventListener("click", () => { if (confirm(`¿Borrar el código ${b.dataset.del}?`)) act(b, "/api/admin/discount-delete", { code: b.dataset.del }, `${b.dataset.del} borrado ✓`); }));
+      };
+      draw();
+      [["f-q", "q"], ["f-state", "state"], ["f-scope", "scope"]].forEach(([id, k]) => document.getElementById(id)?.addEventListener("input", e => { show[k] = e.target.value; draw(); }));
+
+      const f = document.getElementById("new-code"), el = f.elements, msg = f.querySelector(".msg");
+      el.scope.addEventListener("change", () => f.querySelectorAll("[data-for]").forEach(l => { l.hidden = l.dataset.for !== el.scope.value; }));
+      const num = v => { const t = String(v).trim().replace(",", "."); return /^\d+(\.\d{1,2})?$/.test(t) ? +t : NaN; };
+      f.addEventListener("submit", async e => {
+        e.preventDefault();
+        const btn = f.querySelector("button"), kind = el.kind.value, n = num(el.value.value), min = num(el.min.value);
+        msg.className = "msg"; msg.textContent = "";
+        if (!(n > 0)) { msg.textContent = "Escribe cuánto descuenta."; return; }
+        btn.disabled = true;
+        try {
+          const r = await post("/api/admin/discount", { code: el.code.value, kind, value: kind === "percent" ? n : Math.round(n * 100), scope: el.scope.value, product_code: el.product.value, min_cents: min > 0 ? Math.round(min * 100) : 0 });
+          Object.assign(show, { q: "", state: "", scope: "" });
+          await discounts(`${r.code} creado ✓ Ya funciona en la web.`);
+        } catch (err) { msg.textContent = err.message; btn.disabled = false; }
       });
     }
 

@@ -72,8 +72,15 @@
             <option value="EU">EU</option>
           </select>
         </label>
+        <form class="bag__code" data-bag-code novalidate>
+          <label for="bag-code">DISCOUNT CODE</label>
+          <input id="bag-code" name="code" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="30" aria-describedby="bag-code-msg">
+          <button type="submit">APPLY</button>
+          <p id="bag-code-msg" data-bag-code-msg role="status"></p>
+        </form>
         <dl class="bag__sum">
           <dt data-bag-deal hidden>Muji Set</dt><dd data-bag-deal hidden></dd>
+          <dt data-bag-off hidden></dt><dd data-bag-off hidden></dd>
           <dt>Subtotal</dt><dd data-bag-subtotal>—</dd>
           <dt>Shipping</dt><dd data-bag-shipping>—</dd>
           <dt>Total</dt><dd data-bag-total>—</dd>
@@ -87,11 +94,52 @@
   const zoneSel = $("[data-bag-zone]", panel);
   try { zoneSel.value = localStorage.getItem("ddd-zone") || "ES"; } catch { /* */ }
 
+  /* ---------- discount code: the Worker says what it takes off this bag ---------- */
+  const codeForm = $("[data-bag-code]", panel), codeIn = codeForm.elements.code;
+  let code = "", quote = null;  // quote = { sig, off } or { sig, error }
+  try { code = localStorage.getItem("ddd-code") || ""; } catch { /* */ }
+  codeIn.value = code;
+  function setCode(c) {
+    code = c; quote = null;
+    try { c ? localStorage.setItem("ddd-code", c) : localStorage.removeItem("ddd-code"); } catch { /* */ }
+    paint();
+  }
+  const cart = lines => lines.map(({ sku, qty }) => ({ sku, qty }));
+  async function askQuote(lines) {
+    const q = quote = { sig: code + JSON.stringify(cart(lines)), off: 0, wait: true };
+    try {
+      const r = await fetch(`${SHOP.api}/api/discount`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ code, items: cart(lines) }) });
+      const d = await r.json();
+      if (r.ok) q.off = d.off; else q.error = d.error === "bad_code" ? d.message : "We can't check this code right now.";
+    } catch { q.error = "We can't check this code right now."; }
+    q.wait = false;
+    if (q === quote) paint(); // the bag may have changed meanwhile
+  }
+  function paintCode(t) {
+    const on = !!(code && t.lines.length);
+    if (on && (!quote || quote.sig !== code + JSON.stringify(cart(t.lines)))) askQuote(t.lines);
+    const ok = on && !quote.wait && !quote.error;
+    $$("[data-bag-off]", panel).forEach(el => { el.hidden = !ok; });
+    $("dt[data-bag-off]", panel).textContent = `Code ${code}`;
+    $("dd[data-bag-off]", panel).textContent = ok ? `−${fmt(quote.off)}` : "";
+    $("button", codeForm).textContent = code ? "REMOVE" : "APPLY";
+    codeIn.readOnly = !!code;
+    codeForm.hidden = !t.lines.length;
+    $("[data-bag-code-msg]", panel).textContent = on && !quote.wait && quote.error || "";
+  }
+  codeForm.addEventListener("submit", e => {
+    e.preventDefault(); say("");
+    if (code) { codeIn.value = ""; setCode(""); codeIn.focus(); return; }
+    codeIn.value = codeIn.value.trim().toUpperCase();
+    if (codeIn.value) setCode(codeIn.value);
+  });
+
   function totals() {
     const lines = bag.read().filter(l => bySku.has(l.sku));
     const full = lines.reduce((s, l) => s + bySku.get(l.sku).product.price * l.qty, 0);
     const deal = setDeal(lines);
-    const sub = full - deal;
+    const off = code && quote && quote.sig === code + JSON.stringify(cart(lines)) ? quote.off : 0;
+    const sub = full - deal - off;
     const z = cat.shipping.zones[zoneSel.value] || cat.shipping.zones.ES;
     const ship = !lines.length ? 0 : cat.shipping.freeFrom > 0 && sub >= cat.shipping.freeFrom ? 0 : z.cents;
     return { lines, deal, sub, ship, total: sub + ship };
@@ -134,6 +182,7 @@
       </li>`;
     }).join("") : `<li class="bag__empty mono">Your bag is empty.</li>`;
 
+    paintCode({ lines: clean });
     const t = totals();
     $$("[data-bag-deal]", panel).forEach(el => { el.hidden = !t.deal; });
     $("dd[data-bag-deal]", panel).textContent = t.deal ? `−${fmt(t.deal)}` : "";
@@ -141,7 +190,7 @@
     $("[data-bag-shipping]", panel).textContent = t.lines.length ? (t.ship ? fmt(t.ship) : "Free") : "—";
     $("[data-bag-total]", panel).textContent = fmt(t.total);
     const blocked = clean.some(l => !bySku.get(l.sku).variant.available);
-    $("[data-bag-checkout]", panel).disabled = !clean.length || blocked;
+    $("[data-bag-checkout]", panel).disabled = !clean.length || blocked || !!(code && quote && quote.wait);
     if (blocked) say("Remove sold out sizes to continue.");
   }
 
@@ -180,11 +229,11 @@
       const res = await fetch(`${SHOP.api}/api/checkout`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ items, zone: zoneSel.value }),
+        body: JSON.stringify({ items, zone: zoneSel.value, code: code && !(quote && quote.error) ? code : undefined }), // a rejected code is already shown as not applied
       });
       const data = await res.json().catch(() => ({}));
       if (res.ok && data.url) { location.href = data.url; return; }
-      if (res.status === 409) { await load(); paint(); refreshDrawer(); }
+      if (res.status === 409) { quote = null; await load(); paint(); refreshDrawer(); }
       say(data.message || "Something went wrong. Try again.");
     } catch {
       say("Can't reach the shop right now. Try again in a moment.");
