@@ -112,7 +112,8 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
    ========================================================= */
 .cursor { display: none; }
 @media (pointer: fine) {
-  body, a, button { cursor: none; }
+  /* only on pages that have the custom cursor */
+  :where(body:has(> .cursor)), :where(body:has(> .cursor)) :where(a, button) { cursor: none; }
   #gate-canvas { cursor: none; }
   .cursor {
     display: grid; place-items: center;
@@ -506,3 +507,16 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
 .about__print figcaption { padding-bottom: 40px; font-size: 12px; color: rgba(10, 13, 20, .6); }
 .about__film { position: relative; }
 @media (max-width: 700px) { .about__print { flex-direction: column; align-items: flex-end; gap: 10px; margin: 10px 0 26px; } .about__print img { order: 0; width: 76%; } .about__print figcaption { width: 76%; padding: 0; } }
+
+/* ---------- CITAS: private showroom ---------- */
+.room { background: var(--raw); display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.5fr); gap: 6vw; align-items: center; padding: calc(var(--bar-h) + 60px) var(--gutter) 100px; }
+.room__img { width: 100%; max-height: 86vh; object-fit: cover; object-position: 50% 35%; }
+.room .section-title { font-size: clamp(60px, 9.5vw, 160px); margin-bottom: 28px; }
+.room__text p:not(.path) { margin: 0 0 10px; max-width: 42ch; font-size: clamp(17px, 1.4vw, 20px); }
+.room__text .room__muted { color: var(--muted); }
+.room__cta { display: inline-block; margin-top: 26px; padding: 18px 24px; background: var(--cream); color: var(--raw); text-decoration: none; transition: background .2s, color .2s; }
+.room__cta:hover { background: var(--rust); color: var(--cream); }
+@media (max-width: 860px) {
+  .room { grid-template-columns: 1fr; gap: 32px; padding-block: 70px; }
+  .room__img { max-height: 70vh; }
+}

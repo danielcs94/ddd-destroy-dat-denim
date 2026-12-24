@@ -28,9 +28,16 @@
     "MAIL_FROM": "DDD <orders@destroydatdenim.com>",            // e.g. "DDD <orders@destroydatdenim.com>"
     "SHOP_EMAIL": "destroydatdenim@gmail.com",           // Miya's inbox: gets a copy of every order, and is the reply-to
     "RETURN_ADDRESS": "Destroy Dat Denim, Calle de Isabel la Católica 19, 3.º B, 28013 Madrid, Spain", // same as legal.html
+    // Private appointments (citas.html). Madrid time. The address is a SECRET (this repo is public): APPOINTMENT_ADDRESS
+    "APPOINTMENT_FEE_CENTS": "2000",
+    "APPOINTMENT_HOURS": "10:00,11:00,14:00,15:00,16:00,17:00", // start times: 10–12 and 14–18
+    "APPOINTMENT_MINUTES": "60",
+    "APPOINTMENT_WEEKDAYS": "1,2,3,4,5,6",  // 0 = Sunday … 6 = Saturday
+    "APPOINTMENT_NOTICE_HOURS": "24",       // can't be booked later than this before it starts
+    "APPOINTMENT_DAYS_AHEAD": "30",
     // "1" = Stripe also issues a PDF invoice per order (Stripe charges a small fee per invoice)
     "STRIPE_INVOICES": "0"
   }
-  // Secrets (never here): STRIPE_SECRET_KEY, STRIPE_WEBHOOK_SECRET, ADMIN_TOKEN (16+ chars), RESEND_API_KEY (optional)
+  // Secrets (never here): STRIPE_SECRET_KEY, STRIPE_WEBHOOK_SECRET, ADMIN_TOKEN (16+ chars), RESEND_API_KEY (optional), APPOINTMENT_ADDRESS (appointments stay closed without it)
   //   npx wrangler secret put STRIPE_SECRET_KEY
 }

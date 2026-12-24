@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>The Private Showroom — DDD</title>
+  <meta name="description" content="Private appointments in Madrid. Try on the DDD collection and see pieces that aren't online.">
+  <meta name="theme-color" content="#0a0d14">
+  <link rel="canonical" href="https://destroydatdenim.com/citas.html">
+  <meta property="og:title" content="The Private Showroom — DDD">
+  <meta property="og:description" content="Private appointments in Madrid. Try on the DDD collection and see pieces that aren't online.">
+  <meta property="og:url" content="https://destroydatdenim.com/citas.html">
+  <meta property="og:image" content="https://destroydatdenim.com/assets/og.jpg">
+  <link rel="icon" href="assets/favicon.ico" sizes="32x32">
+  <link rel="icon" href="assets/favicon-48.png" type="image/png" sizes="48x48">
+  <link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
+  <link rel="manifest" href="site.webmanifest">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,300..900&family=IBM+Plex+Mono:wght@400;500&family=UnifrakturMaguntia&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/style.css?v=202612240324">
+  <style>
+    .citas { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); min-height: 100svh; }
+    .citas__main { padding: 32px var(--gutter) 80px; display: grid; align-content: start; gap: 56px; }
+    .citas__photo { position: sticky; top: 0; height: 100svh; overflow: hidden; }
+    .citas__photo img { position: absolute; bottom: 0; width: 100%; height: 118%; object-fit: cover; } /* crops the alarm sign at the top */
+    .citas a { color: var(--cream); }
+    .citas__mark { font-size: 44px; line-height: 1; text-decoration: none; justify-self: start; }
+    .citas h1 { margin: 0 0 24px; font-weight: 900; font-variation-settings: "wdth" 62; text-transform: uppercase; font-size: clamp(56px, 8.4vw, 132px); line-height: .84; letter-spacing: -.02em; }
+    .citas h1:focus { outline: none; }
+    .citas p { margin: 0; }
+    .citas__intro { display: grid; gap: 12px; max-width: 46ch; font-size: 17px; }
+    .citas .muted { color: var(--muted); }
+    .citas form { display: grid; gap: 36px; max-width: 560px; scroll-margin-top: 24px; }
+    .citas fieldset { scroll-margin: 24px; border: 0; margin: 0; padding: 0; min-width: 0; }
+    .citas legend, .citas__name { padding: 0; margin-bottom: 14px; font-size: 20px; font-weight: 700; }
+    .cal { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; }
+    .cal span { text-align: center; color: var(--muted); padding-bottom: 6px; }
+    .cal button, .times button { font-family: var(--f-mono); font-size: 15px; border: 1px solid var(--line); min-height: 52px; padding: 4px; color: var(--cream); cursor: pointer; }
+    .cal button small { display: block; font-size: 11px; line-height: 1.1; }
+    .cal button:disabled { border-color: transparent; color: rgba(237, 227, 204, .3); cursor: default; }
+    .times { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; }
+    .cal button:not(:disabled):hover, .times button:hover { border-color: var(--cream); }
+    .cal button[aria-pressed="true"], .times button[aria-pressed="true"] { background: var(--cream); color: var(--raw); border-color: var(--cream); }
+    .citas input { font: inherit; font-size: 17px; font-weight: 400; color: var(--cream); background: transparent; border: 1px solid var(--line); border-radius: 0; padding: 14px; width: 100%; margin-top: 14px; display: block; }
+    .citas :is(input, button, a):focus-visible { outline: 2px solid var(--cream); outline-offset: 2px; }
+    .citas__pay { display: grid; gap: 14px; justify-items: start; }
+    .citas__pay button { background: var(--cream); color: var(--raw); padding: 18px 24px; font-size: 14px; cursor: pointer; }
+    .citas__pay button:disabled { opacity: .45; cursor: default; }
+    .citas__done { display: grid; gap: 28px; max-width: 560px; }
+    .citas__done dl { margin: 0; display: grid; gap: 6px; }
+    .citas__done dt { color: var(--muted); }
+    .citas__done dd { margin: 0 0 18px; font-size: 24px; font-weight: 700; line-height: 1.25; }
+    .citas [hidden] { display: none !important; }
+    @media (max-width: 860px) {
+      .citas { grid-template-columns: 1fr; }
+      .citas__photo { position: relative; height: 62vw; order: -1; }
+      .citas__main { padding-top: 24px; gap: 44px; }
+    }
+  </style>
+</head>
+<body>
+  <main class="citas">
+    <div class="citas__main">
+      <a class="citas__mark gothic" href="./" aria-label="Back to Destroy Dat Denim">d'</a>
+
+      <div id="intro">
+        <h1>The Private Showroom</h1>
+        <div class="citas__intro">
+          <p>Come and meet the clothes. Try on the collection, take your time, and see pieces we only show here.</p>
+          <p class="muted">Madrid, by appointment only. You'll get the address once your booking is confirmed.</p>
+        </div>
+      </div>
+
+      <form id="book" hidden>
+        <fieldset><legend>Choose a day</legend><div class="cal" id="cal"></div></fieldset>
+        <fieldset id="times-box" hidden><legend id="times-title"></legend><div class="times" id="times"></div></fieldset>
+        <label class="citas__name">Your name
+          <input name="name" autocomplete="name" maxlength="80" required></label>
+        <div class="citas__pay">
+          <p id="summary" class="muted"></p>
+          <button class="mono" type="submit" disabled id="pay"></button>
+          <p class="muted">The booking fee isn't deducted from anything you buy.</p>
+          <p id="msg" role="alert"></p>
+          <p class="mono muted"><a href="legal.html#citas">Booking terms</a></p>
+        </div>
+      </form>
+      <p id="status" role="status">Loading available times…</p>
+
+      <section class="citas__done" id="done" hidden>
+        <h1 id="done-title" tabindex="-1"></h1>
+        <p id="done-text"></p>
+        <dl id="details" hidden>
+          <dt class="mono">When</dt><dd id="d-when"></dd>
+          <dt class="mono">Where</dt><dd><span id="d-where"></span></dd>
+          <dd><a class="mono" id="d-map" target="_blank" rel="noopener noreferrer">OPEN IN MAPS →</a></dd>
+        </dl>
+      </section>
+
+      <p class="mono"><a href="./">← BACK TO DDD</a></p>
+    </div>
+    <div class="citas__photo"><img src="assets/img/muji/h26.webp" alt="Two people in raw denim jackets, side by side in the shade" width="1600" height="900"></div>
+  </main>
+
+  <script src="js/shop-config.js?v=202612240324"></script>
+  <script src="js/citas.js?v=202612240324"></script>
+</body>
+</html>

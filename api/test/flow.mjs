@@ -3,6 +3,7 @@
                                STRIPE_WEBHOOK_SECRET=whsec_localtest123
                                ADMIN_TOKEN=local-admin-token-1234567890
                                STRIPE_API_BASE=http://127.0.0.1:8799
+                               APPOINTMENT_ADDRESS=Calle de Prueba 1, 28000 Madrid
    2) npm run db:local && npx wrangler dev --port 8787 --test-scheduled --var RESEND_API_KEY:test --var RESEND_API_BASE:http://127.0.0.1:8799
    3) npm test        (resets the local DB stock with seed.sql first) */
 import crypto from "node:crypto";
@@ -12,7 +13,7 @@ import { execSync } from "node:child_process";
 const A = "http://localhost:8787";
 const SECRET = "whsec_localtest123", TOKEN = "local-admin-token-1234567890";
 const sh = sql => execSync(`npx wrangler d1 execute ddd-shop --local --command "${sql}"`, { stdio: "pipe" });
-sh("DELETE FROM orders; DELETE FROM emails"); execSync("npx wrangler d1 execute ddd-shop --local --file seed.sql", { stdio: "pipe" });
+sh("DELETE FROM orders; DELETE FROM emails; DELETE FROM appointments; DELETE FROM appointment_blocks"); execSync("npx wrangler d1 execute ddd-shop --local --file seed.sql", { stdio: "pipe" });
 sh("UPDATE variants SET stock = 1 WHERE sku = 'P01-S'"); // the seed is pre-order (999): the hold tests need a last unit
 
 // ---- fake Stripe + fake Resend (run wrangler dev with --var RESEND_API_KEY:test --var RESEND_API_BASE:http://127.0.0.1:8799) ----
@@ -165,6 +166,53 @@ try {
   ok("Resend down → order still paid, panel warns", f && f.emails_failing === 2 && !sent(f.id, "order_shop").length, f);
   mailDown = false; sh("UPDATE emails SET created_at = datetime('now','-5 minutes') WHERE status = 'pending'"); await cron();
   ok("cron sends the emails that failed", sent(f.id, "order_shop").length === 1 && sent(f.id, "order_buyer").length === 1 && (await get(f.id)).emails_failing === 0);
+
+  // ---- private appointments ----
+  const free = async () => (await j("/api/slots"))[1].days.flatMap(x => x.times.map(t => `${x.date}T${t}`));
+  const bookAt = (slot, name = "Ana <b>") => post("/api/appointment", { slot, name });
+  const apptHook = (type, s) => hook(type, s, { metadata: { appointment_id: s.client_reference_id } });
+  const [, cal] = await j("/api/slots"), f0 = await free(), [s0, s1b, s2b, s3b] = f0.slice(-4);
+  ok("slots: 20 €, only 10–12 and 14–18, no Sundays", cal.open && cal.fee === 2000 && f0.every(x => ["10:00", "11:00", "14:00", "15:00", "16:00", "17:00"].includes(x.slice(11)) && new Date(x.slice(0, 10)).getUTCDay() !== 0), cal);
+  ok("slots: 24 h notice", f0.every(x => x > new Date(Date.now() + 24 * 3600000).toLocaleString("sv-SE", { timeZone: "Europe/Madrid" }).slice(0, 16).replace(" ", "T")));
+  ok("address never in the public calendar", !JSON.stringify(cal).includes("Prueba"));
+  ok("made-up hour, Sunday-night hour or no name rejected", (await bookAt("2020-01-01T10:00"))[0] === 409 && (await bookAt(s0.slice(0, 11) + "22:00"))[0] === 409 && (await bookAt(s0, " "))[0] === 400);
+  const race = await Promise.all([bookAt(s0), bookAt(s0)]);
+  ok("two people at once: only one gets the hour", race.map(x => x[0]).sort().join() === "200,409", race);
+  const b0 = race.find(x => x[0] === 200)[1], ses0 = sessions.get(sid(b0.url));
+  ok("fee = 20 € and address not sent to Stripe", ses0.params["line_items[0][price_data][unit_amount]"] === "2000" && !JSON.stringify(ses0.params).includes("Prueba"));
+  ok("hour disappears while paying", !(await free()).includes(s0));
+  const [, unpaid] = await j(`/api/appointment?session_id=${ses0.id}`);
+  ok("no address before paying", unpaid.status === "pending" && !unpaid.address, unpaid);
+  await post("/api/appointment/release", { id: b0.id });
+  ok("came back without paying → hour free again", ses0.status === "expired" && (await free()).includes(s0));
+  const [, b1] = await bookAt(s0), ses1 = sessions.get(sid(b1.url));
+  await apptHook("checkout.session.completed", ses1); await apptHook("checkout.session.completed", ses1);
+  const [, done] = await j(`/api/appointment?session_id=${ses1.id}`);
+  ok("paid → confirmed with the address", done.status === "paid" && done.address.includes("Prueba"), done);
+  ok("emails once: buyer gets address, text escaped", sent(b1.id, "appt_buyer").length === 1 && /Prueba/.test(sent(b1.id, "appt_buyer")[0].html) && /Ana &lt;b&gt;/.test(sent(b1.id, "appt_buyer")[0].html) && sent(b1.id, "appt_shop").length === 1);
+  await post("/api/appointment/release", { id: b1.id });
+  ok("a paid appointment can't be released", !(await free()).includes(s0));
+  ok("appointments don't show up as orders", !(await adm("/api/admin/orders?status=all"))[1].some(o => o.id === b1.id));
+  ok("panel needs the token", (await j("/api/admin/appointments"))[0] === 401 && (await post("/api/admin/appointment-cancel", { id: b1.id }))[0] === 401);
+  await post("/api/admin/appointment-block", { slot: s1b, closed: true }, true);
+  ok("closed hour can't be booked", !(await free()).includes(s1b) && (await bookAt(s1b))[0] === 409);
+  ok("can't move onto a closed hour", (await post("/api/admin/appointment-move", { id: b1.id, slot: s1b }, true))[0] === 409);
+  await post("/api/admin/appointment-block", { slot: s1b.slice(0, 10), closed: true }, true);
+  ok("closed day hides every hour", !(await free()).some(x => x.startsWith(s1b.slice(0, 10))));
+  await post("/api/admin/appointment-block", { slot: s1b.slice(0, 10), closed: false }, true); await post("/api/admin/appointment-block", { slot: s1b, closed: false }, true);
+  ok("move: new hour taken, old one free, buyer told", (await post("/api/admin/appointment-move", { id: b1.id, slot: s2b }, true))[0] === 200 && (await free()).includes(s0) && !(await free()).includes(s2b) && sent(b1.id, "appt_moved").length === 1);
+  noRefunds = true;
+  ok("refund refused → appointment stays", (await post("/api/admin/appointment-cancel", { id: b1.id, refund: true }, true))[0] === 409 && !(await free()).includes(s2b));
+  noRefunds = false; const n0 = refunds.length;
+  ok("cancel + refund 20 €, hour free, buyer told", (await post("/api/admin/appointment-cancel", { id: b1.id, refund: true }, true))[0] === 200 && refunds.length === n0 + 1 && refunds.at(-1).amount === 2000 && (await free()).includes(s2b) && /20,00/.test(sent(b1.id, "appt_cancelled")[0]?.html));
+  ok("can't cancel twice", (await post("/api/admin/appointment-cancel", { id: b1.id, refund: true }, true))[0] === 404 && refunds.length === n0 + 1);
+  const [, b2] = await bookAt(s3b), ses2 = sessions.get(sid(b2.url));
+  sh("UPDATE appointments SET created_at = datetime('now','-2 hours') WHERE status = 'pending'"); await cron();
+  ok("cron frees abandoned hours", ses2.status === "expired" && (await free()).includes(s3b));
+  const [, b3] = await bookAt(s3b), ses3 = sessions.get(sid(b3.url));
+  Object.assign(ses3, { status: "complete", payment_status: "paid", payment_intent: "pi_late", customer_details: { email: "late@example.com" } });
+  sh("UPDATE appointments SET created_at = datetime('now','-2 hours') WHERE status = 'pending'"); await cron();
+  ok("cron confirms a payment whose webhook got lost", sent(b3.id, "appt_buyer")[0]?.to[0] === "late@example.com");
 } finally {
   mock.close();
   execSync("npx wrangler d1 execute ddd-shop --local --file seed.sql", { stdio: "pipe" });

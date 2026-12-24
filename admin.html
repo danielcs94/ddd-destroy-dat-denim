@@ -70,6 +70,8 @@
     .save-row { margin-top: 12px; }
     button:disabled { opacity: .4; cursor: default; }
     @media (max-width: 720px) { .size { grid-template-columns: 40px 1fr; } .step, .size__info { grid-column: 2; } .mode { width: 100%; } }
+    .days td:nth-child(2) { width: 60%; }
+    @media (max-width: 720px) { .days tr { display: grid; grid-template-columns: 1fr auto; } .days td { border: 0; width: auto; } .days td:nth-child(2) { grid-column: 1 / -1; grid-row: 2; width: auto; border-bottom: 1px solid var(--line); } }
     .price { width: 110px; }
     label.switch { display: inline-flex; gap: 6px; align-items: center; cursor: pointer; }
     .empty { padding: 40px 0; color: var(--muted); }
@@ -78,7 +80,7 @@
 <body>
   <div id="app"></div>
 
-  <script src="js/shop-config.js?v=202612231413"></script>
+  <script src="js/shop-config.js?v=202612240324"></script>
   <script>
   (() => {
     "use strict";
@@ -125,13 +127,14 @@
           <h1>DDD — PANEL</h1>
           <nav>
             <button data-view="orders" aria-pressed="${view === "orders"}">Pedidos</button>
+            <button data-view="citas" aria-pressed="${view === "citas"}">Citas</button>
             <button data-view="products" aria-pressed="${view === "products"}">Productos y stock</button>
             <button data-out>Salir</button>
           </nav>
         </header><main id="main"><p class="muted">Cargando…</p></main>`;
       app.querySelectorAll("[data-view]").forEach(b => b.addEventListener("click", () => { view = b.dataset.view; shell(); }));
       app.querySelector("[data-out]").addEventListener("click", logout);
-      (view === "orders" ? orders() : products()).catch(err => { document.getElementById("main").innerHTML = `<p class="msg">${esc(err.message)}</p>`; });
+      ({ orders, citas, products })[view]().catch(err => { document.getElementById("main").innerHTML = `<p class="msg">${esc(err.message)}</p>`; });
     }
 
     /* ---------- orders ---------- */
@@ -239,6 +242,50 @@
           </div>
         </div>
       </details>`;
+    }
+
+    /* ---------- private appointments ---------- */
+    const slotDate = s => new Date(`${s.slice(0, 10)}T00:00:00Z`).toLocaleDateString("es-ES", { weekday: "long", day: "numeric", month: "long", timeZone: "UTC" });
+    const slotText = s => `${slotDate(s)}, ${s.slice(11)}`;
+    async function citas(note = "") {
+      const main = document.getElementById("main"), d = await api("/api/admin/appointments");
+      const free = d.days.flatMap(x => x.slots.filter(s => s.state === "free"));
+      const card = (a, past) => `<details class="order" ${past ? "" : "open"}>
+        <summary style="grid-template-columns:1fr auto"><b>${esc(slotText(a.slot))}</b><span>${esc(a.name)}</span></summary>
+        <div class="body"><div>
+          <p>${esc(a.email)}${a.phone ? `<br>${esc(a.phone)}` : ""}</p>
+          <p class="muted">Reserva pagada: ${eur(a.fee_cents)}${a.refunded_cents ? ` · reembolsado ${eur(a.refunded_cents)}` : ""}</p>
+          ${a.emails_failing ? `<p class="msg">⚠ Hay correos de esta cita que no han salido. Se reintentan solos.</p>` : ""}
+        </div>${past ? "" : `<div>
+          <form class="row" data-move="${esc(a.id)}"><select name="slot" aria-label="Nueva hora" required><option value="">Cambiar de hora…</option>${free.map(s => `<option value="${s.slot}">${esc(slotText(s.slot))}</option>`).join("")}</select><button>Cambiar</button></form>
+          <form class="row" data-cancel="${esc(a.id)}" data-who="${esc(a.name)}" style="margin-top:12px">${a.fee_cents > a.refunded_cents ? `<label class="switch"><input type="checkbox" name="refund" checked> Devolver ${eur(a.fee_cents - a.refunded_cents)}</label>` : ""}<button>Cancelar la cita</button></form>
+        </div>`}</div></details>`;
+      main.innerHTML = `
+        ${d.open ? "" : `<p class="note"><b>Citas cerradas.</b> Falta guardar la dirección del showroom en el servidor.</p>`}
+        <p class="msg ok" role="status">${esc(note)}</p>
+        ${d.upcoming.map(a => card(a)).join("") || `<p class="empty">No hay citas próximas.</p>`}
+        <h2 style="font-size:16px;font-weight:500;margin:40px 0 4px">Horario</h2>
+        <p class="muted" style="margin-top:0">Pulsa una hora para cerrarla o abrirla. Cerrar no cancela las citas ya reservadas.</p>
+        <table class="days">${d.days.map(x => `<tr><td>${esc(slotDate(x.date))}</td>
+          <td><div class="row">${x.slots.map(s => s.state === "booked" ? `<span class="pill done">${s.time} reservada</span>` : s.state === "past" ? `<span class="muted">${s.time}</span>`
+            : `<button data-block="${s.slot}" data-closed="${s.state === "closed" ? 0 : 1}" ${x.closed ? "disabled" : ""} aria-label="${s.state === "closed" ? "Abrir" : "Cerrar"} las ${s.time}" ${s.state === "closed" ? 'style="text-decoration:line-through;color:var(--muted)"' : ""}>${s.time}</button>`).join("")}</div></td>
+          <td><button data-block="${x.date}" data-closed="${x.closed ? 0 : 1}">${x.closed ? "Abrir día" : "Cerrar día"}</button></td></tr>`).join("")}</table>
+        ${d.past.length ? `<details class="refund" style="margin-top:32px"><summary>Citas pasadas (${d.past.length})</summary><div style="margin-top:12px">${d.past.map(a => card(a, true)).join("")}</div></details>` : ""}`;
+      const run = async (btn, path, data, done) => {
+        btn.disabled = true;
+        try { const r = await post(path, data); await citas(done(r)); } catch (err) { alert(err.message); btn.disabled = false; }
+      };
+      const told = r => (r.emailed ? " Correo enviado al cliente." : " El correo no ha salido todavía: avisa tú al cliente.");
+      main.querySelectorAll("[data-block]").forEach(b => b.addEventListener("click", () => run(b, "/api/admin/appointment-block", { slot: b.dataset.block, closed: b.dataset.closed === "1" }, () => "Horario guardado.")));
+      main.querySelectorAll("[data-move]").forEach(f => f.addEventListener("submit", e => {
+        e.preventDefault();
+        if (confirm(`¿Cambiar la cita a ${slotText(f.elements.slot.value)}? El cliente recibe un correo.`)) run(f.querySelector("button"), "/api/admin/appointment-move", { id: f.dataset.move, slot: f.elements.slot.value }, r => "Cita cambiada." + told(r));
+      }));
+      main.querySelectorAll("[data-cancel]").forEach(f => f.addEventListener("submit", e => {
+        e.preventDefault();
+        const refund = !!f.refund?.checked;
+        if (confirm(`¿Cancelar la cita de ${f.dataset.who} ${refund ? "y devolver el dinero" : "SIN devolver el dinero"}? No se puede deshacer.`)) run(f.querySelector("button"), "/api/admin/appointment-cancel", { id: f.dataset.cancel, refund }, r => "Cita cancelada." + told(r));
+      }));
     }
 
     /* ---------- products ---------- */

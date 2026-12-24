@@ -7,7 +7,13 @@
      POST /api/webhook               Stripe events (signature checked)
      GET  /api/order?session_id=     status for the thank-you page
      POST /api/return                { number, email, reason } → buyer asks to return / cancel (devolucion.html)
+     GET  /api/slots                 free hours for private appointments (citas.html)
+     POST /api/appointment           { slot, name } → { id, url } holds the hour while they pay the fee
+     POST /api/appointment/release   { id }         → buyer came back without paying: frees the hour
+     GET  /api/appointment?session_id=  status; the address is only here once it is paid
    Admin (Authorization: Bearer ADMIN_TOKEN) — used by admin.html
+     GET  /api/admin/appointments    bookings + calendar
+     POST /api/admin/appointment-cancel { id, refund } · appointment-move { id, slot } · appointment-block { slot, closed }
      GET  /api/admin/orders?status=paid|pending|all
      POST /api/admin/ship            { id, carrier, tracking }  → marks shipped, emails buyer
      GET  /api/admin/catalog         all products + sizes + real stock
@@ -42,6 +48,14 @@ export default {
         case "POST /api/webhook":        return await webhook(req, env); // server to server, no CORS
         case "GET /api/order":           res = await order(url, env); break;
         case "POST /api/return":         res = await requestReturn(req, env); break;
+        case "GET /api/slots":           res = await slots(env); break;
+        case "POST /api/appointment":    res = await book(req, env); break;
+        case "POST /api/appointment/release": res = await releaseAppointment(req, env); break;
+        case "GET /api/appointment":     res = await appointment(url, env); break;
+        case "GET /api/admin/appointments": res = await admin(req, env, () => adminAppointments(env)); break;
+        case "POST /api/admin/appointment-cancel": res = await admin(req, env, () => adminAppointmentCancel(req, env)); break;
+        case "POST /api/admin/appointment-move": res = await admin(req, env, () => adminAppointmentMove(req, env)); break;
+        case "POST /api/admin/appointment-block": res = await admin(req, env, () => adminAppointmentBlock(req, env)); break;
         case "POST /api/admin/refund":   res = await admin(req, env, () => adminRefund(req, env)); break;
         case "POST /api/admin/restock":  res = await admin(req, env, () => adminRestock(req, env)); break;
         case "POST /api/admin/return-close": res = await admin(req, env, () => adminReturnClose(req, env)); break;
@@ -58,6 +72,7 @@ export default {
           webhook: !!env.STRIPE_WEBHOOK_SECRET,
           admin: !!env.ADMIN_TOKEN && env.ADMIN_TOKEN.length >= 16,
           email: emailOn(env),
+          appointments: apptOn(env),
           site: env.SITE_URL,
         }); break;
         default:                         res = json({ error: "not_found" }, 404);
@@ -73,7 +88,7 @@ export default {
 
   async scheduled(_event, env, ctx) {
     ctx.waitUntil((async () => {
-      for (const job of [reconcile, syncRefunds, retryEmails]) {
+      for (const job of [reconcile, reconcileAppointments, syncRefunds, retryEmails]) {
         try { await job(env); } catch (err) { console.error(job.name, err.message); }
       }
     })());
@@ -357,6 +372,7 @@ async function webhook(req, env) {
 
   const event = JSON.parse(raw);
   const s = event.data && event.data.object;
+  if (s && s.metadata && s.metadata.appointment_id) { await appointmentEvent(env, event.type, s); return json({ received: true }); }
   const orderId = s && (s.client_reference_id || (s.metadata && s.metadata.order_id));
   if (!orderId) return json({ received: true });
 
@@ -458,7 +474,7 @@ export async function syncRefunds(env) {
   let fixed = 0;
   for (const pi of new Set(list.data.map(x => x.payment_intent).filter(Boolean))) {
     const o = await env.DB.prepare("SELECT * FROM orders WHERE payment_intent = ? AND status = 'paid'").bind(pi).first();
-    if (!o) continue;
+    if (!o) { await syncAppointmentRefund(env, pi); continue; }
     const seen = list.data.filter(x => x.payment_intent === pi && x.status !== "failed" && x.status !== "canceled").reduce((t, x) => t + x.amount, 0);
     if (seen === o.refunded_cents) continue;
     if (await applyRefund(env, o, await stripeRefunded(env, pi))) fixed++;
@@ -489,6 +505,151 @@ async function requestReturn(req, env) {
     await Promise.allSettled([queueEmail(env, fresh, "return_shop"), queueEmail(env, fresh, "return_buyer")]);
   }
   return json({ ok: true, ref: `#${o.number}`, shipped: o.fulfillment === "shipped", already: r.meta.changes !== 1, emailed: emailOn(env) });
+}
+
+/* ---------- private appointments (citas.html) ----------
+   The hour is held while the buyer pays and confirmed only by Stripe.
+   The address is the secret APPOINTMENT_ADDRESS: never in this repo, never sent before payment. */
+const MAX_HOLDS_PER_IP = 2;
+const apptOn = env => !!(env.STRIPE_SECRET_KEY && env.APPOINTMENT_ADDRESS);
+const apptFee = env => int(env.APPOINTMENT_FEE_CENTS, 2000);
+const list = v => String(v || "").split(",").map(x => x.trim()).filter(Boolean);
+// 'YYYY-MM-DDTHH:MM' in Madrid, so slots compare as plain text
+const madrid = ms => new Date(ms).toLocaleString("sv-SE", { timeZone: "Europe/Madrid" }).slice(0, 16).replace(" ", "T");
+function slotText(slot, lang = "en") {
+  const [d, t] = slot.split("T");
+  const day = new Intl.DateTimeFormat(lang === "es" ? "es-ES" : "en-GB", { weekday: "long", day: "numeric", month: "long", timeZone: "UTC" }).format(new Date(`${d}T00:00:00Z`));
+  return `${day}, ${t}`;
+}
+
+// Every opening hour from today to the horizon, with its state: free | booked | closed | past
+async function calendar(env, noticeHours) {
+  const now = Date.now(), from = madrid(now + noticeHours * 3600000), today = madrid(now).slice(0, 10);
+  const [{ results: live }, { results: blocks }] = await Promise.all([
+    env.DB.prepare("SELECT slot FROM appointments WHERE status IN ('pending', 'paid') AND slot >= ?").bind(today).all(),
+    env.DB.prepare("SELECT slot FROM appointment_blocks WHERE slot >= ?").bind(today).all(),
+  ]);
+  const booked = new Set(live.map(x => x.slot)), closed = new Set(blocks.map(x => x.slot));
+  const weekdays = list(env.APPOINTMENT_WEEKDAYS || "1,2,3,4,5,6"), hours = list(env.APPOINTMENT_HOURS || "10:00,11:00,14:00,15:00,16:00,17:00");
+  const days = [];
+  for (let i = 0; i <= int(env.APPOINTMENT_DAYS_AHEAD, 30); i++) {
+    const d = new Date(Date.parse(`${today}T00:00:00Z`) + i * 86400000), date = d.toISOString().slice(0, 10);
+    if (!weekdays.includes(String(d.getUTCDay()))) continue;
+    days.push({ date, closed: closed.has(date), slots: hours.map(time => {
+      const slot = `${date}T${time}`;
+      return { slot, time, state: booked.has(slot) ? "booked" : closed.has(date) || closed.has(slot) ? "closed" : slot < from ? "past" : "free" };
+    }) });
+  }
+  return days;
+}
+const publicCalendar = env => calendar(env, int(env.APPOINTMENT_NOTICE_HOURS, 24));
+const findSlot = (days, slot) => days.flatMap(d => d.slots).find(x => x.slot === slot);
+
+async function slots(env) {
+  const open = apptOn(env);
+  const days = open ? await publicCalendar(env) : [];
+  return json({ open, fee: apptFee(env), minutes: int(env.APPOINTMENT_MINUTES, 60),
+    days: days.map(d => ({ date: d.date, times: d.slots.filter(x => x.state === "free").map(x => x.time) })) });
+}
+
+async function book(req, env) {
+  if (!apptOn(env)) throw fail(503, "appointments_closed", "Appointments are not open yet.");
+  const b = await body(req);
+  const slot = String(b.slot || ""), name = String(b.name || "").replace(/\s+/g, " ").trim().slice(0, 80);
+  if (name.length < 2) throw fail(400, "bad_name", "Tell us your name.");
+  const taken = () => fail(409, "slot_taken", "That time has just been taken. Pick another one.");
+  if (findSlot(await publicCalendar(env), slot)?.state !== "free") throw taken();
+
+  const ipHash = await sha256(`${req.headers.get("CF-Connecting-IP") || "local"}|${env.ADMIN_TOKEN || ""}`);
+  const held = await env.DB.prepare(
+    `SELECT COUNT(*) AS n FROM appointments WHERE ip_hash = ? AND status = 'pending' AND created_at > datetime('now', '-${HOLD_MINUTES + 5} minutes')`
+  ).bind(ipHash).first();
+  if (held.n >= MAX_HOLDS_PER_IP) throw fail(429, "too_many_checkouts", "You already have a booking open. Finish it or wait a few minutes.");
+
+  const id = crypto.randomUUID(), fee = apptFee(env), site = siteUrl(env);
+  const r = await env.DB.prepare("INSERT INTO appointments (id, slot, name, fee_cents, ip_hash) VALUES (?, ?, ?, ?, ?) ON CONFLICT DO NOTHING")
+    .bind(id, slot, name, fee, ipHash).run();
+  if (r.meta.changes !== 1) throw taken(); // two people at once: the unique index lets one in
+
+  const title = `Private appointment — ${slotText(slot)}`;
+  let session;
+  try {
+    session = await stripe(env, "POST", "checkout/sessions", {
+      mode: "payment",
+      submit_type: "book",
+      client_reference_id: id,
+      "metadata[appointment_id]": id,
+      "payment_intent_data[metadata][appointment_id]": id,
+      "payment_intent_data[description]": title,
+      success_url: `${site}/citas.html?session_id={CHECKOUT_SESSION_ID}`,
+      cancel_url: `${site}/citas.html#book`,
+      expires_at: String(Math.floor(Date.now() / 1000) + HOLD_MINUTES * 60 + 60),
+      locale: "auto",
+      "phone_number_collection[enabled]": "true",
+      "line_items[0][quantity]": "1",
+      "line_items[0][price_data][currency]": env.CURRENCY || "eur",
+      "line_items[0][price_data][unit_amount]": String(fee),
+      "line_items[0][price_data][product_data][name]": title,
+      "line_items[0][price_data][product_data][description]": "DDD private showroom, Madrid. You'll get the address once you've paid.",
+    }, `appointment-${id}`);
+  } catch (err) {
+    await setAppointment(env, id, "expired");
+    throw err;
+  }
+  await env.DB.prepare("UPDATE appointments SET stripe_session = ? WHERE id = ?").bind(session.id, id).run();
+  return json({ id, url: session.url });
+}
+const setAppointment = (env, id, status) =>
+  env.DB.prepare("UPDATE appointments SET status = ?, updated_at = datetime('now') WHERE id = ? AND status = 'pending'").bind(status, id).run();
+
+async function confirmAppointment(env, id, s) {
+  const r = await env.DB.prepare(
+    "UPDATE appointments SET status = 'paid', email = ?, phone = ?, payment_intent = ?, updated_at = datetime('now') WHERE id = ? AND status = 'pending'"
+  ).bind(s.customer_details?.email ?? null, s.customer_details?.phone ?? null, typeof s.payment_intent === "string" ? s.payment_intent : (s.payment_intent?.id ?? null), id).run();
+  if (r.meta.changes !== 1) return;
+  const a = await env.DB.prepare("SELECT * FROM appointments WHERE id = ?").bind(id).first();
+  await Promise.allSettled([queueEmail(env, a, "appt_buyer"), queueEmail(env, a, "appt_shop")]);
+}
+async function appointmentEvent(env, type, s) {
+  const id = s.metadata.appointment_id;
+  if (type === "checkout.session.completed" && s.payment_status === "paid") await confirmAppointment(env, id, s);
+  if (type === "checkout.session.async_payment_succeeded") await confirmAppointment(env, id, s);
+  if (type === "checkout.session.expired" || type === "checkout.session.async_payment_failed") await setAppointment(env, id, "expired");
+  if (type === "charge.refunded") await syncAppointmentRefund(env, s.payment_intent);
+}
+async function syncAppointmentRefund(env, pi) {
+  const a = await env.DB.prepare("SELECT id FROM appointments WHERE payment_intent = ?").bind(pi).first();
+  if (a) await env.DB.prepare("UPDATE appointments SET refunded_cents = ?, updated_at = datetime('now') WHERE id = ?").bind(await stripeRefunded(env, pi), a.id).run();
+}
+// Asks Stripe how the payment ended. The hour is only freed once Stripe says nobody can pay for it any more
+async function settleAppointment(env, a) {
+  let s = await stripe(env, "GET", `checkout/sessions/${a.stripe_session}`);
+  if (s.status === "open") s = await stripe(env, "POST", `checkout/sessions/${a.stripe_session}/expire`, {});
+  if (s.status === "complete" && s.payment_status === "paid") await confirmAppointment(env, a.id, s);
+  else if (s.status === "expired") await setAppointment(env, a.id, "expired");
+}
+async function releaseAppointment(req, env) {
+  const b = await body(req);
+  const a = await env.DB.prepare("SELECT * FROM appointments WHERE id = ? AND status = 'pending'").bind(String(b.id || "")).first();
+  if (a && a.stripe_session) await settleAppointment(env, a);
+  return json({ ok: true });
+}
+export async function reconcileAppointments(env) {
+  if (!env.STRIPE_SECRET_KEY) return;
+  const { results } = await env.DB.prepare(
+    `SELECT * FROM appointments WHERE status = 'pending' AND created_at < datetime('now', '-${HOLD_MINUTES + 5} minutes') LIMIT 50`
+  ).all();
+  for (const a of results) {
+    try { a.stripe_session ? await settleAppointment(env, a) : await setAppointment(env, a.id, "expired"); }
+    catch (err) { console.error("appointment", a.id, err.message); }
+  }
+}
+async function appointment(url, env) {
+  const sid = url.searchParams.get("session_id") || "";
+  if (!/^cs_[A-Za-z0-9_]+$/.test(sid)) throw fail(400, "bad_session");
+  const a = await env.DB.prepare("SELECT * FROM appointments WHERE stripe_session = ?").bind(sid).first();
+  if (!a) throw fail(404, "not_found");
+  return json({ status: a.status, when: slotText(a.slot), ...(a.status === "paid" ? { address: env.APPOINTMENT_ADDRESS, emailed: emailOn(env) } : {}) });
 }
 
 /* ---------- thank-you page ---------- */
@@ -531,7 +692,8 @@ async function queueEmail(env, o, kind, data = null, ref = "") {
 }
 async function deliver(env, row) {
   try {
-    const o = await env.DB.prepare("SELECT * FROM orders WHERE id = ?").bind(row.order_id).first();
+    const table = row.kind.startsWith("appt_") ? "appointments" : "orders";
+    const o = await env.DB.prepare(`SELECT * FROM ${table} WHERE id = ?`).bind(row.order_id).first();
     await sendEmail(env, EMAILS[row.kind](env, o, row.data_json ? JSON.parse(row.data_json) : {}), row.key);
     await env.DB.prepare("UPDATE emails SET status = 'sent', attempts = attempts + 1, error = NULL, sent_at = datetime('now') WHERE key = ?").bind(row.key).run();
     return true;
@@ -601,7 +763,33 @@ const returnUrl = env => `${siteUrl(env)}/devolucion.html`;
 const panelButton = env => button(`${siteUrl(env)}/admin.html`, "ABRIR EL PANEL →");
 const ES = { lang: "es" };
 
+const when = (a, lang) => `<p style="margin:0;font-size:22px;line-height:1.3;font-weight:bold">${slotText(a.slot, lang)}</p>`;
+const showroom = env => `${label("ADDRESS")}<p style="margin:0 0 8px;font-size:16px;line-height:1.55">${escHtml(env.APPOINTMENT_ADDRESS)}</p><p style="margin:0;font-size:14px">${link(`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(env.APPOINTMENT_ADDRESS)}`, "Open in Maps")}</p>`;
+
 const EMAILS = {
+appt_buyer: (env, a) => ({
+  to: a.email,
+  subject: `DDD — your private appointment, ${slotText(a.slot)}`,
+  html: emailShell(env, "See you in Madrid", `${P(`${escHtml(a.name)}, your appointment is confirmed.`)}${label("WHEN")}${when(a)}${showroom(env)}
+    ${small("The showroom is private. Please keep the address to yourself.<br>Need to change something? Just reply to this email.")}`, { preheader: "Your appointment is confirmed. The address is inside." }),
+}),
+appt_moved: (env, a) => ({
+  to: a.email,
+  subject: `DDD — your appointment has moved to ${slotText(a.slot)}`,
+  html: emailShell(env, "New time", `${P(`${escHtml(a.name)}, we've moved your appointment.`)}${label("WHEN")}${when(a)}${showroom(env)}${small("Doesn't work for you? Just reply to this email.")}`),
+}),
+appt_cancelled: (env, a, d) => ({
+  to: a.email,
+  subject: "DDD — your appointment is cancelled",
+  html: emailShell(env, "Appointment cancelled", `${P(`${escHtml(a.name)}, your appointment on <b>${slotText(a.slot)}</b> is cancelled.`)}
+    ${d.amount > 0 ? P(`We've refunded <b>${money(d.amount)}</b> to the payment method you used. Banks usually take 5 to 10 days to show it.`) : ""}${small("Questions? Just reply to this email.")}`),
+}),
+appt_shop: (env, a) => ({
+  to: env.SHOP_EMAIL,
+  subject: `Nueva cita — ${slotText(a.slot, "es")}`,
+  html: emailShell(env, "Nueva cita", `${when(a, "es")}${label("CLIENTE")}<p style="margin:0;font-size:16px;line-height:1.55">${escHtml(a.name)}<br>${escHtml(a.email)}${a.phone ? `<br>${escHtml(a.phone)}` : ""}</p>${label("RESERVA")}<p style="margin:0;font-size:16px">${money(a.fee_cents)} pagados</p>${panelButton(env)}`, ES),
+  replyTo: a.email,
+}),
 order_shop: (env, o) => ({
   to: env.SHOP_EMAIL,
   subject: `Nuevo pedido #${o.number} — ${money(o.total_cents)}`,
@@ -696,6 +884,18 @@ async function paidOrder(b, env) {
   return o;
 }
 
+// Stripe refund with errors the panel can show. The key changes every 5 min so a failed refund can be retried
+async function createRefund(env, pi, amount, meta, key) {
+  try {
+    await stripe(env, "POST", "refunds", { payment_intent: pi, amount: String(amount), reason: "requested_by_customer", ...meta }, `${key}-${Math.floor(Date.now() / 300000)}`);
+  } catch (err) {
+    if (err.stripeStatus === 401 || err.stripeStatus === 403) throw fail(409, "refund_not_allowed", "La clave de Stripe no permite reembolsar desde aquí. Hazlo en Stripe: el panel se actualiza solo en unos 15 minutos.");
+    if (err.stripeCode === "charge_already_refunded") throw fail(409, "already_refunded", "Ya estaba reembolsado en Stripe. Recarga el panel.");
+    if (err.stripeStatus === 400 || err.stripeStatus === 402) throw fail(409, "refund_failed", "Stripe no ha aceptado el reembolso (puede que falte saldo). Míralo en Stripe.");
+    throw err;
+  }
+}
+
 async function adminRefund(req, env) {
   const b = await body(req);
   const o = await paidOrder(b, env);
@@ -705,11 +905,9 @@ async function adminRefund(req, env) {
   if (amount < 1 || amount > left) throw fail(400, "bad_amount", `El importe tiene que estar entre 0,01 € y ${money(left)}`);
   const pi = await paymentIntentOf(env, o);
   try {
-    await stripe(env, "POST", "refunds", { payment_intent: pi, amount: String(amount), reason: "requested_by_customer", "metadata[order_id]": o.id }, `refund-${o.id}-${o.refunded_cents}-${amount}-${Math.floor(Date.now() / 300000)}`);
+    await createRefund(env, pi, amount, { "metadata[order_id]": o.id }, `refund-${o.id}-${o.refunded_cents}-${amount}`);
   } catch (err) {
-    if (err.stripeStatus === 401 || err.stripeStatus === 403) throw fail(409, "refund_not_allowed", "La clave de Stripe no permite reembolsar desde aquí. Hazlo en Stripe: el panel y los correos se actualizan solos en unos 15 minutos.");
-    if (err.stripeCode === "charge_already_refunded") { await applyRefund(env, o, await stripeRefunded(env, pi)); throw fail(409, "already_refunded", "Ya estaba reembolsado en Stripe. Recarga el panel."); }
-    if (err.stripeStatus === 400 || err.stripeStatus === 402) throw fail(409, "refund_failed", "Stripe no ha aceptado el reembolso (puede que falte saldo). Míralo en Stripe.");
+    if (err.code === "already_refunded") await applyRefund(env, o, await stripeRefunded(env, pi));
     throw err;
   }
   await applyRefund(env, o, await stripeRefunded(env, pi));
@@ -726,6 +924,48 @@ async function adminRestock(req, env) {
 async function adminReturnClose(req, env) {
   const o = await paidOrder(await body(req), env);
   await env.DB.prepare("UPDATE orders SET return_status = 'closed', updated_at = datetime('now') WHERE id = ? AND return_status = 'requested'").bind(o.id).run();
+  return json({ ok: true });
+}
+
+async function adminAppointments(env) {
+  const { results } = await env.DB.prepare(
+    `SELECT id, slot, name, email, phone, fee_cents, refunded_cents,
+            (SELECT COUNT(*) FROM emails e WHERE e.order_id = appointments.id AND e.status != 'sent' AND e.attempts > 0) AS emails_failing
+       FROM appointments WHERE status = 'paid' ORDER BY slot DESC LIMIT 200`
+  ).all();
+  const now = madrid(Date.now() - 3600000); // still listed as upcoming while it is happening
+  return json({ open: apptOn(env), upcoming: results.filter(a => a.slot >= now).reverse(), past: results.filter(a => a.slot < now), days: await calendar(env, 0) });
+}
+async function paidAppointment(b, env) {
+  const a = await env.DB.prepare("SELECT * FROM appointments WHERE id = ? AND status = 'paid'").bind(String(b.id || "")).first();
+  if (!a) throw fail(404, "not_found", "Esta cita ya no está activa. Recarga el panel.");
+  return a;
+}
+async function adminAppointmentCancel(req, env) {
+  const b = await body(req), a = await paidAppointment(b, env);
+  const left = a.fee_cents - a.refunded_cents;
+  let amount = 0;
+  if (b.refund && left > 0) {
+    if (!a.payment_intent) throw fail(409, "no_payment", "No encuentro el pago de esta cita. Míralo en Stripe.");
+    try { await createRefund(env, a.payment_intent, left, { "metadata[appointment_id]": a.id }, `refund-appointment-${a.id}`); }
+    catch (err) { if (err.code !== "already_refunded") throw err; }
+    amount = left;
+  }
+  const r = await env.DB.prepare("UPDATE appointments SET status = 'cancelled', refunded_cents = MAX(refunded_cents, ?), updated_at = datetime('now') WHERE id = ? AND status = 'paid'").bind(a.refunded_cents + amount, a.id).run();
+  if (r.meta.changes === 1 && amount) await syncAppointmentRefund(env, a.payment_intent).catch(err => console.error(err.message));
+  return json({ ok: true, emailed: r.meta.changes === 1 && await queueEmail(env, a, "appt_cancelled", { amount }) });
+}
+async function adminAppointmentMove(req, env) {
+  const b = await body(req), a = await paidAppointment(b, env), slot = String(b.slot || "");
+  const free = findSlot(await calendar(env, 0), slot)?.state === "free";
+  const r = free && await env.DB.prepare("UPDATE OR IGNORE appointments SET slot = ?, updated_at = datetime('now') WHERE id = ? AND status = 'paid'").bind(slot, a.id).run();
+  if (!r || r.meta.changes !== 1) throw fail(409, "slot_taken", "Esa hora ya no está libre. Elige otra.");
+  return json({ ok: true, emailed: await queueEmail(env, a, "appt_moved", null, Date.now()) });
+}
+async function adminAppointmentBlock(req, env) {
+  const b = await body(req), slot = String(b.slot || "");
+  if (!/^\d{4}-\d{2}-\d{2}(T\d{2}:\d{2})?$/.test(slot)) throw fail(400, "bad_request", "Fecha no válida");
+  await env.DB.prepare(b.closed ? "INSERT OR IGNORE INTO appointment_blocks (slot) VALUES (?)" : "DELETE FROM appointment_blocks WHERE slot = ?").bind(slot).run();
   return json({ ok: true });
 }
 
